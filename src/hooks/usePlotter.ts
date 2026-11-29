@@ -908,7 +908,7 @@ export function usePlotter() {
               }
             }
             const marks: number[] = recoverable
-              ? [...checkpoints].filter((mark: number) => mark > index && mark < end)
+              ? (Array.from(checkpoints) as number[]).filter((mark) => mark > index && mark < end)
               : [];
             await streamNativeSegment({
               commands,
