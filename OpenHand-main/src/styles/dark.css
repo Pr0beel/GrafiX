@@ -1,0 +1,6 @@
+:root {
+  color-scheme: light;
+}
+:root.theme-dark {
+  color-scheme: dark;
+}

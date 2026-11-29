@@ -1,0 +1,236 @@
+.workspace {
+  --editor-panel-width: clamp(320px, 31vw, 400px);
+  --settings-panel-size: clamp(290px, 24vw, 340px);
+  --settings-panel-width: var(--settings-panel-size);
+  --settings-panel-gap: 10px;
+  height: 100vh;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--editor-panel-width) minmax(450px, 1fr);
+  transition: grid-template-columns var(--motion-panel) var(--motion-ease);
+}
+.panel {
+  background: var(--panel);
+  position: relative;
+  z-index: 5;
+}
+.editor-panel {
+  border-right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  transform: translateX(0);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform var(--motion-panel) var(--motion-ease),
+    opacity 200ms ease,
+    visibility 0s linear;
+}
+.editor-collapsed .workspace {
+  --editor-panel-width: 0px;
+}
+.editor-collapsed .editor-panel {
+  transform: translateX(-18px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--motion-panel) var(--motion-ease),
+    opacity 160ms ease,
+    visibility 0s linear var(--motion-panel);
+}
+.settings-panel {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--settings-panel-size);
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 0;
+  overflow-y: auto;
+  min-width: 0;
+  padding-bottom: 12px;
+  background: var(--surface-raised);
+  box-shadow: none;
+  transform: translateX(0);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform var(--motion-panel) var(--motion-ease),
+    opacity 220ms ease,
+    visibility 0s linear;
+}
+.settings-collapsed .workspace {
+  --settings-panel-width: 0px;
+}
+.settings-collapsed .settings-panel {
+  transform: translateX(calc(100% + 16px));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--motion-panel) var(--motion-ease),
+    opacity 180ms ease,
+    visibility 0s linear var(--motion-panel);
+}
+.settings-panel > .settings-section:first-of-type {
+  margin-top: 0;
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+.settings-panel > .settings-section:first-of-type > summary {
+  border-radius: 0;
+}
+.settings-panel > .settings-section:first-of-type[open] > summary {
+  border-radius: 0;
+}
+.panel-title {
+  height: 49px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-title strong {
+  font-size: 13px;
+}
+@media (max-width: 1180px) {
+  .workspace {
+    --editor-panel-width: clamp(310px, 30vw, 360px);
+  }
+  .editor-collapsed .workspace { --editor-panel-width: 0px; }
+  .workspace {
+    --settings-panel-width: 0px;
+  }
+  .settings-panel {
+    width: min(360px, calc(100vw - 48px));
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .settings-panel > .settings-drawer-header {
+    position: sticky;
+    z-index: 30;
+    top: 0;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-raised);
+  }
+  .settings-drawer-header strong {
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+  .settings-drawer-header button {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: var(--control-radius);
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+    font-size: 21px;
+    line-height: 1;
+  }
+  .settings-drawer-header button:hover {
+    color: var(--text-primary);
+    background: var(--surface-panel);
+  }
+  .block-inspector {
+    right: var(--preview-float-gap);
+  }
+  .integrated-plotter-footer {
+    margin-right: var(--preview-float-gap);
+  }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  .preview-context .plotter-status {
+    gap: 0;
+    font-size: 0;
+  }
+}
+@media (max-width: 900px) {
+  body {
+    overflow: hidden;
+  }
+  .workspace {
+    --settings-panel-width: 0px;
+    --settings-panel-gap: 0px;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    transition: none;
+  }
+  .editor-collapsed .workspace {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .editor-panel {
+    grid-area: 1 / 1;
+    z-index: 10;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  .preview-panel {
+    grid-area: 1 / 1;
+    z-index: 1;
+    --preview-float-gap: 10px;
+    min-height: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .editor-collapsed .preview-panel {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .settings-panel {
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(360px, 100vw);
+    max-height: none;
+    border-left: 1px solid var(--line);
+    border-right: 0;
+    border-radius: 0;
+  }
+  .settings-collapsed .workspace {
+    --settings-panel-width: 0px;
+  }
+  .settings-collapsed .settings-panel {
+    display: block;
+  }
+}
+@media (max-width: 560px) {
+  .pages-canvas {
+    min-width: calc(100% + 360px);
+    min-height: calc(100% + 320px);
+    padding: 130px 180px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel,
+.editor-panel,
+.workspace,
+.block-inspector,
+.integrated-plotter-footer,
+.settings-toolbar-toggle {
+    transition: none !important;
+  }
+}
