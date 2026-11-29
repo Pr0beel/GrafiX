@@ -4,16 +4,30 @@ export interface CommandTicket {
 }
 
 export const MAX_STREAM_RANGE_COMMANDS = 256;
+/** Один нативный участок не длиннее этого числа строк; обрезается только по границе штриха. */
+export const NATIVE_SEGMENT_MAX_COMMANDS = 5000;
 
-/** GRBL $I reports total RX capacity, unlike Bf which reports currently free bytes. */
+/** Стандартный приёмный буфер GRBL (128 байт, из них 127 пригодны для счёта символов). */
+export const GRBL_STANDARD_STREAM_BUDGET = 127;
+/**
+ * Безопасное окно, если ёмкость контроллера неизвестна (строка [OPT:...] не распознана):
+ * одна-две короткие строки, чтобы никогда не переполнить буфер любой прошивки.
+ */
+export const GRBL_SAFE_STREAM_BUDGET = 48;
+
+/**
+ * GRBL $I reports total RX capacity, unlike Bf which reports currently free bytes.
+ * Допускаются дополнительные поля после ёмкости (например, у расширенных прошивок).
+ */
 export function grblReceiveCapacity(line: string): number | null {
-  const match = /^\[OPT:[^,\]\r\n]*,\d+,(\d+)\]$/.exec(line);
+  const match = /^\[OPT:[^,\]\r\n]*,\d+,(\d+)(?:,[^\]\r\n]*)?\]$/.exec(line);
   const capacity = match ? Number(match[1]) : NaN;
   return Number.isInteger(capacity) && capacity >= 2 && capacity <= 65536 ? capacity : null;
 }
 
 export function grblStreamBudget(capacity: number | null): number {
-  return capacity === null ? 0 : Math.max(0, Math.min(100, capacity) - 1);
+  if (capacity === null) return GRBL_SAFE_STREAM_BUDGET;
+  return Math.max(0, Math.min(capacity - 1, GRBL_STANDARD_STREAM_BUDGET));
 }
 
 /** Only explicit linear movement enters the window; configuration and barriers never do. */
@@ -94,4 +108,131 @@ export async function streamMotionRange(commands: readonly string[], start: numb
     collect();
     options.assertActive();
   }
+}
+
+/* ---------- Нативный поток отправки (Windows) ----------
+ * Участок задания целиком уходит в отдельный поток приложения: он сам считает окно буфера,
+ * ждёт `ok`, следит за паузой и таймаутами. Страница получает только события прогресса
+ * и контрольных точек, поэтому её заминки больше не останавливают станок.
+ * Если нативного моста нет (браузер, macOS), используется прежняя отправка из страницы.
+ */
+
+interface NativeBridgeCall {
+  call: (action: string, payload?: Record<string, unknown>) => Promise<unknown>;
+}
+interface NativeStreamWindow {
+  __openhandSerialBridge?: NativeBridgeCall;
+  chrome?: { webview?: { addEventListener: (type: "message", listener: (event: { data?: unknown }) => void) => void } };
+}
+interface NativeStreamEvent {
+  streamId?: string;
+  kind?: string;
+  acknowledged?: number;
+  mark?: number;
+}
+interface NativeStreamHandlers {
+  progress: (event: { acknowledged: number }) => void;
+  checkpoint: (event: { mark: number }) => void;
+}
+
+const nativeWindow = (): NativeStreamWindow | null =>
+  typeof window === "undefined" ? null : (window as unknown as NativeStreamWindow);
+
+let nativeStreamProbe: Promise<boolean> | null = null;
+let nativeStreamKnownAvailable = false;
+let nativeStreamListening = false;
+const nativeStreamHandlers = new Map<string, NativeStreamHandlers>();
+
+function listenForNativeStreamEvents(): void {
+  if (nativeStreamListening) return;
+  const host = nativeWindow()?.chrome?.webview;
+  if (!host) return;
+  nativeStreamListening = true;
+  host.addEventListener("message", event => {
+    const message = event.data as { bridge?: string; type?: string; payload?: NativeStreamEvent } | undefined;
+    if (message?.bridge !== "serial" || message.type !== "stream" || !message.payload?.streamId) return;
+    const handlers = nativeStreamHandlers.get(message.payload.streamId);
+    if (!handlers) return;
+    if (message.payload.kind === "progress" && typeof message.payload.acknowledged === "number")
+      handlers.progress({ acknowledged: message.payload.acknowledged });
+    else if (message.payload.kind === "checkpoint" && typeof message.payload.mark === "number")
+      handlers.checkpoint({ mark: message.payload.mark });
+  });
+}
+
+/** Есть ли нативный поток отправки. Результат проверяется один раз за сеанс. */
+export function nativeStreamAvailable(): Promise<boolean> {
+  const bridge = nativeWindow()?.__openhandSerialBridge;
+  if (!bridge || typeof bridge.call !== "function") return Promise.resolve(false);
+  nativeStreamProbe ??= bridge.call("streamCapabilities").then(
+    result => {
+      nativeStreamKnownAvailable = Number((result as { version?: number } | null)?.version ?? 0) >= 1;
+      return nativeStreamKnownAvailable;
+    },
+    () => false,
+  );
+  return nativeStreamProbe;
+}
+
+/** Сообщает нативному потоку о паузе и продолжении (кроме самой команды `!` / `~`). */
+export function setNativeStreamPaused(paused: boolean): void {
+  const bridge = nativeWindow()?.__openhandSerialBridge;
+  if (!nativeStreamKnownAvailable || !bridge) return;
+  void bridge.call("streamPause", { paused }).catch(() => undefined);
+}
+
+function newStreamId(): string {
+  return `stream-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Отправляет строки [start, end) нативным потоком. marks — индексы строк (абсолютные),
+ * перед которыми задание безопасно можно продолжить (начало штриха): нативный поток дожидается
+ * опустошения планировщика и присылает событие, а страница сохраняет точку восстановления.
+ */
+export async function streamNativeSegment(options: {
+  commands: readonly string[];
+  start: number;
+  end: number;
+  budget: number;
+  marks: readonly number[];
+  ackTimeoutMs: number;
+  assertActive: () => void;
+  onAcknowledged: (index: number) => void;
+  onCheckpoint: (mark: number) => void;
+}): Promise<void> {
+  const bridge = nativeWindow()?.__openhandSerialBridge;
+  if (!bridge) throw new Error("Нативный поток команд недоступен.");
+  listenForNativeStreamEvents();
+  const { commands, start, end, budget } = options;
+  const lines = commands.slice(start, end);
+  const modes = lines.map(line => (isBufferedMotion(line, budget) ? "1" : "0")).join("");
+  const streamId = newStreamId();
+  nativeStreamHandlers.set(streamId, {
+    progress: event => {
+      if (event.acknowledged <= 0) return;
+      try { options.onAcknowledged(start + event.acknowledged - 1); } catch { /* остановка обрабатывается ниже */ }
+    },
+    checkpoint: event => {
+      try { options.onCheckpoint(start + event.mark); } catch { /* сохранение точки не должно ронять поток */ }
+    },
+  });
+  options.assertActive();
+  try {
+    await bridge.call("streamJob", {
+      streamId,
+      lines,
+      modes,
+      budget,
+      marks: options.marks.map(mark => mark - start),
+      ackTimeoutMs: options.ackTimeoutMs,
+    });
+  } catch (error) {
+    options.assertActive(); // СТОП или отмена сообщаются как остановка, а не как сбой
+    throw error;
+  } finally {
+    nativeStreamHandlers.delete(streamId);
+  }
+  options.assertActive();
+  options.onAcknowledged(end - 1);
 }
