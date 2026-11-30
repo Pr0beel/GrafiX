@@ -181,6 +181,7 @@ export function useIntegratedPlotter({
   activeSheetIndex,
   onResetProgress = () => {},
   pending = false,
+  overrides = null,
 }) {
   const pageTexts = useStablePageTexts(incomingPageTexts);
   const layoutCache = useRef(new Map());
@@ -322,6 +323,7 @@ export function useIntegratedPlotter({
         fatigueEnabled: settings.fatigueEnabled,
         fatigueStrength: settings.fatigueStrength,
         lineLife: settings.lineLife,
+        ...(overrides || {}),
       };
       if (layoutCacheFont.current !== font) {
         layoutCache.current.clear();
@@ -500,6 +502,9 @@ export function useIntegratedPlotter({
     settings.fatigueEnabled,
     settings.fatigueStrength,
     settings.lineLife,
+    overrides?.separateLetters,
+    overrides?.centerGapMm,
+    overrides?.lineStepMm,
   ]);
 
   const activeIndex = Math.min(
@@ -519,8 +524,8 @@ export function useIntegratedPlotter({
     pageOffsetX: spreadSide === "right" ? (metrics.width * 25.4) / 96 / 2 : 0,
     paperAlignment,
   }), [spreadSide, metrics.width, paperAlignment]);
-  const jobConfig = useMemo(() => ({ ...config, ...placement }), [config, placement]);
-  const previewJobConfig = useMemo(() => ({ ...previewConfig, ...placement }), [previewConfig, placement]);
+  const jobConfig = useMemo(() => ({ ...config, ...(overrides || {}), ...placement }), [config, placement, overrides]);
+  const previewJobConfig = useMemo(() => ({ ...previewConfig, ...(overrides || {}), ...placement }), [previewConfig, placement, overrides]);
   const activeStrokes = useMemo(() => sideStrokes(activeLayout, spreadSide), [activeLayout, spreadSide]);
   const job = useMemo(
     () => compilePlotJob(activeStrokes, previewJobConfig),
