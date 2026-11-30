@@ -20,6 +20,8 @@ export interface StudioSettings {
   showGostDimensions: boolean;
   showTravelMoves: boolean;
   separateLetters: boolean;
+  /** Свободный межстрочный шаг в мм (geometry.lineStepMm) вместо шага раскладки по клетке. */
+  freeLineSpacing: boolean;
   unit: LengthUnit;
 }
 
@@ -30,6 +32,7 @@ export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   showGostDimensions: false,
   showTravelMoves: true,
   separateLetters: false,
+  freeLineSpacing: false,
   unit: 'mm',
 };
 
@@ -76,6 +79,7 @@ export function normalizeStudioSettings(input: unknown): StudioSettings {
     showGostDimensions: typeof source.showGostDimensions === 'boolean' ? source.showGostDimensions : defaults.showGostDimensions,
     showTravelMoves: typeof source.showTravelMoves === 'boolean' ? source.showTravelMoves : defaults.showTravelMoves,
     separateLetters: typeof source.separateLetters === 'boolean' ? source.separateLetters : defaults.separateLetters,
+    freeLineSpacing: typeof source.freeLineSpacing === 'boolean' ? source.freeLineSpacing : defaults.freeLineSpacing,
     unit: source.unit === 'cm' ? 'cm' : 'mm',
   };
 }
@@ -90,4 +94,21 @@ export function saveStudioSettings(settings: StudioSettings): boolean {
   } catch {
     return false;
   }
+}
+
+/** Что настройки мода передают в раскладку текста и генератор задания. */
+export interface LayoutOverrides {
+  separateLetters: boolean;
+  /** Ширина центрального разрыва, мм; 0 — выключен. */
+  centerGapMm: number;
+  /** Свободный шаг строк, мм (может быть 0); null — шаг раскладки. */
+  lineStepMm: number | null;
+}
+
+export function layoutOverridesFrom(settings: StudioSettings): LayoutOverrides {
+  return {
+    separateLetters: settings.separateLetters,
+    centerGapMm: settings.geometry.centerGapEnabled ? settings.geometry.centerGapMm : 0,
+    lineStepMm: settings.freeLineSpacing ? settings.geometry.lineStepMm : null,
+  };
 }
