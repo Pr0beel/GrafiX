@@ -84,6 +84,10 @@ export const DEFAULT_PLOTTER_CONFIG = {
   zContact: null,
   cornerSlowdown: true,
   spreadPages: "both",
+  // Режимы мода: раздельные буквы, центральный разрыв (мм), свободный межстрочный шаг (мм; null — как в раскладке).
+  separateLetters: false,
+  centerGapMm: 0,
+  lineStepMm: null as number | null,
   ...DEFAULT_WRITING_CONFIG,
 };
 
@@ -419,6 +423,12 @@ export async function layoutText(
   page: any,
   config: any,
 ) {
+  // Свободный межстрочный шаг: любое значение от 0 мм, привязка к линиям клетки отключается.
+  if (typeof config.lineStepMm === "number" && Number.isFinite(config.lineStepMm) && config.lineStepMm >= 0)
+    page = { ...page, lineHeight: config.lineStepMm, ruleStep: 0 };
+  // Раздельные буквы: никаких связок, выводных и хвостовых штрихов.
+  const separate = Boolean(config.separateLetters);
+  const gapWidth = Number(config.centerGapMm) > 0 ? Number(config.centerGapMm) : 0;
   const scale = page.fontSize / FONT_EM;
   const spaceWidth = page.fontSize * 0.46;
   // Each space varies with both of its words, so a repeated word is not
@@ -611,6 +621,9 @@ export async function layoutText(
     page.pageWidth - Math.max(0, page.right),
     Number.isFinite(workWidth) && workWidth > 0 ? workWidth : Infinity,
   );
+  // Центральный разрыв: пустая полоса по середине листа, текст в неё не заходит (перо переезжает с поднятым пером).
+  const gapZone = gapWidth > 0 && gapWidth < page.pageWidth * 0.9
+    ? { start: page.pageWidth / 2 - gapWidth / 2, end: page.pageWidth / 2 + gapWidth / 2 } : null;
   // A baseline can be inside the page while the actual handwriting extends
   // below it. Reserve space for descenders and handwriting variation before
   // deciding whether another line fits in the measured plotter area.
@@ -1327,7 +1340,7 @@ export async function layoutText(
             scaleForHeading(level), predictedForms.get(char), styles.has("italic"), styles.has("bold"),
             { before: visibleChars[index - 1]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "",
               after: visibleChars[index + 1]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "" }, plan[index],
-            liftedBefore(visibleChars, plan, index));
+            separate || liftedBefore(visibleChars, plan, index));
           if (config.trueHandwriting && TRAILING_MARKS.has(char))
             cursor = Math.max(cursor, previousRight + page.fontSize * scaleForHeading(level) * trailingGap(char));
           cursor = clearKern(previousClear, cursor, letter.clear);
@@ -1344,8 +1357,13 @@ export async function layoutText(
       };
       const measureToken = () => measureChars(tokenChars, visibleChars, wordKey);
       let tokenWidth = fittableWord ? measureToken() : widthForLine(token);
+      // Центральный разрыв: слово, попадающее в зону, начинается после неё.
+      const applyGap = () => {
+        if (gapZone && visibleChars.length && fittableWord && x < gapZone.end && x + tokenWidth > gapZone.start) x = gapZone.end;
+      };
+      applyGap();
       const mayFit = () => config.trueHandwriting && !config.noWrap && fittableWord && lineTextOnly &&
-        activeAlignment === "left" && !activeQuote && !activeCallout;
+        activeAlignment === "left" && !activeQuote && !activeCallout && !gapZone;
       const fitCandidate = () => mayFit() && fitHandwritingLine(
         strokes.length === lineStrokeStart && token.includes(PLOTTER_PARAGRAPH_MARKS.start)
           ? x + Math.min((maxX - page.left) * 0.4, page.fontSize * structureValue(config, "paragraphIndent") / 100) : lineLeft,
@@ -1372,6 +1390,7 @@ export async function layoutText(
           break;
         }
         tokenWidth = fittableWord ? measureToken() : widthForLine(token);
+        applyGap();
         fitWordOnLine = Boolean(fitCandidate());
       }
       if (!fittableWord) {
@@ -1470,7 +1489,7 @@ export async function layoutText(
           activeTextStyles.has("italic"), activeTextStyles.has("bold"),
           { before: visibleChars[visibleIndex - 2]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "",
             after: visibleChars[visibleIndex]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "" }, tokenPlan[visibleIndex - 1],
-          liftedBefore(visibleChars, tokenPlan, visibleIndex - 1));
+          separate || liftedBefore(visibleChars, tokenPlan, visibleIndex - 1));
         const { selected, form: selectedForm, glyph, advance, inkAdvance, clear } = prepared;
         // Punctuation is written after the letter's ink, not inside its
         // exit stroke: keep a small gap after a letter whose ink reaches
@@ -1542,7 +1561,7 @@ export async function layoutText(
                 page.fontSize * currentHeadingScale,
               ))
             : null;
-          const connectionChance = Math.max(
+          const connectionChance = separate ? 0 : Math.max(
             0,
             Math.min(100, Number(config.connectionStrength) || 0),
           );
@@ -1586,6 +1605,7 @@ export async function layoutText(
           }
           if (
             config.trueHandwriting &&
+            !separate &&
             charIndex === 0 &&
             !selectedForm?.style &&
             entryAnchor?.quality >= 0.35 &&
@@ -1628,6 +1648,7 @@ export async function layoutText(
       }
       if (
         config.trueHandwriting &&
+        !separate &&
         previousJoin &&
         !previousJoin.traced &&
         previousJoin.anchor.quality >= 0.35 &&
@@ -1644,8 +1665,12 @@ export async function layoutText(
         tail.pressure = 0.76;
         strokes.push(tail);
       }
+      // Случайные «помарки» — зачёркивание слова поверх текста — по умолчанию отключены
+      // и включаются только явным флагом autoStrikeThrough.
       if (
+        config.autoStrikeThrough === true &&
         config.trueHandwriting &&
+        !separate &&
         x > tokenStartX &&
         seededRandom(config.seed, `correction:${glyphOccurrence}:${token}`) *
           100 <
@@ -2230,6 +2255,18 @@ export function joinPenPaths(strokes: PlotStroke[]): PenPath[] {
   return paths;
 }
 
+/**
+ * Режим «раздельные буквы»: каждый штрих — отдельный путь (подъём пера, холостой переезд, опускание),
+ * без склейки с пробегом по уже нарисованному, так что между соседними буквами соединительных штрихов не бывает.
+ */
+export function separatePenPaths(strokes: PlotStroke[]): PenPath[] {
+  return strokes.flatMap((stroke, index) =>
+    stroke.length < 2
+      ? []
+      : [{ points: [...stroke], pressure: stroke.pressure, feedRate: stroke.feedRate, pieces: [{ index, from: 0, to: stroke.length - 1 }] }],
+  );
+}
+
 export function compilePlotJob(strokes, config) {
   // EBB jobs are emitted as relative step deltas. After a controller reset we
   // cannot safely infer the physical origin, so resuming in the middle of such
@@ -2277,7 +2314,7 @@ export function compilePlotJob(strokes, config) {
     penChanges += 1;
     penLifts += 1;
   }
-  const penPaths = joinPenPaths(machineStrokes);
+  const penPaths = config.separateLetters ? separatePenPaths(machineStrokes) : joinPenPaths(machineStrokes);
   const softTouch = usesSoftTouch(config);
   const axis = penAxis(config);
   const hover = softTouch ? hoverPosition(config) : 0;
