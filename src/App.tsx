@@ -27,6 +27,8 @@ import { useIntegratedPlotter } from "./hooks/useIntegratedPlotter";
 import { usePreviewInteractions } from "./hooks/usePreviewInteractions";
 import { useRenderedPages } from "./hooks/useRenderedPages";
 import { useStudioSettings } from "./hooks/useStudioSettings";
+import { SheetControls } from "./components/SheetControls";
+import { layoutOverridesFrom } from "./lib/sheetSettingsStore";
 import { downloadFile } from "./lib/files";
 import { loadStoredGFonts, saveStoredGFont } from "./lib/customGFonts";
 import { getPageMetrics } from "./lib/pagination";
@@ -697,6 +699,11 @@ export default function App({ active = true }: { active?: boolean }) {
     () => (hasIntentionalPlacement ? plotterPageBlocks : [[]]),
     [hasIntentionalPlacement, plotterPageBlocks],
   );
+  const layoutOverrides = useMemo(
+    () => layoutOverridesFrom(studio),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [studio.separateLetters, studio.freeLineSpacing, studio.geometry.centerGapEnabled, studio.geometry.centerGapMm, studio.geometry.lineStepMm],
+  );
   const plotterWorkspace = useIntegratedPlotter({
     enabled: plotterEnabled || workspaceMode !== "document",
     fontId: settings.plotterFontId,
@@ -708,6 +715,7 @@ export default function App({ active = true }: { active?: boolean }) {
     activeSheetIndex,
     onResetProgress: () => setActiveSheetIndex(0),
     pending: calculationPending,
+    overrides: layoutOverrides,
   });
   // Геометрия превью «Лист и размеры» берётся из той же миллиметровой раскладки, по которой строится задание.
   const gostGeometry = useMemo(
@@ -1089,6 +1097,7 @@ export default function App({ active = true }: { active?: boolean }) {
               Закрыть
             </button>
           </div>
+          <SheetControls settings={studio} onChange={setStudio} />
           <TrajectoryPlayer
             geometry={gostGeometry}
             strokes={plotterWorkspace.activeLayout?.strokes || []}
