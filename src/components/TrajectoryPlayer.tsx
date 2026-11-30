@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildGostOverlay, type OverlayPrimitive } from '../plotter/gostDimensions';
-import { centralGapZone, writableArea, type SecondPageSettings, type SheetGeometry } from '../plotter/sheetGeometry';
+import { writableArea, type SecondPageSettings, type SheetGeometry } from '../plotter/sheetGeometry';
 import { buildPlayback, sampleAt, type Playback, type StrokeLike, type XY } from '../plotter/trajectoryPlayback';
 
 const SPEEDS = [1, 2, 5, 10, 25, 100];
+const BACKGROUND = '#17181b';
+const PAPER = '#fffdf8';
 const INK = '#1b1b1b';
 const TRAVEL = '#e08a00';
-const DIM = '#2f7fd8';
+const DIM = '#8ab4ff';
+const MARGIN_RED = 'rgba(224,64,64,0.92)';
 
 export interface TrajectoryPlayerProps {
   geometry: SheetGeometry;
@@ -15,6 +18,8 @@ export interface TrajectoryPlayerProps {
   /** Переключатель «Показать/скрыть размеры ГОСТ». Размеры рисуются только здесь, на превью. */
   showGost: boolean;
   showTravel?: boolean;
+  /** Разворот тетради: две страницы, поля по внешним краям, сгиб посередине. */
+  spread?: boolean;
   secondPage?: SecondPageSettings | null;
 }
 
@@ -86,9 +91,12 @@ function paintSegment(
   ctx.setLineDash([]);
 }
 
-export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = true, secondPage = null }: TrajectoryPlayerProps) {
+export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = true, spread = false, secondPage = null }: TrajectoryPlayerProps) {
   const playback = useMemo(() => buildPlayback(strokes), [strokes]);
-  const overlay = useMemo(() => buildGostOverlay(geometry, { enabled: showGost, secondPage }), [geometry, showGost, secondPage]);
+  const overlay = useMemo(
+    () => buildGostOverlay(geometry, { enabled: showGost, secondPage, spread }),
+    [geometry, showGost, secondPage, spread],
+  );
   const extent = useMemo(
     () => (showGost ? overlay.extent : { minX: -2, minY: -2, maxX: geometry.widthMm + 2, maxY: geometry.heightMm + 2 }),
     [showGost, overlay, geometry.widthMm, geometry.heightMm],
@@ -161,41 +169,68 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
     const scale = cssWidth / extentW;
     const X: Mapper = (x) => (x - extent.minX) * scale;
     const Y: Mapper = (y) => (y - extent.minY) * scale;
+    const W = geometry.widthMm;
+    const H = geometry.heightMm;
 
+    // Тёмный фон: размеры ГОСТ вынесены на него, за пределы листа.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssWidth, cssHeight);
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-    // Лист и клетка.
-    ctx.fillStyle = '#fffdf8';
-    ctx.fillRect(X(0), Y(0), geometry.widthMm * scale, geometry.heightMm * scale);
+    // Лист (или разворот) и клетка.
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(X(0), Y(0), W * scale, H * scale);
     if (geometry.cellMm * scale >= 3) {
-      ctx.strokeStyle = 'rgba(90,140,210,0.28)';
+      ctx.strokeStyle = 'rgba(90,140,210,0.30)';
       ctx.lineWidth = 0.5;
       ctx.beginPath();
-      for (let x = 0; x <= geometry.widthMm + 1e-6; x += geometry.cellMm) {
+      for (let x = 0; x <= W + 1e-6; x += geometry.cellMm) {
         ctx.moveTo(X(x), Y(0));
-        ctx.lineTo(X(x), Y(geometry.heightMm));
+        ctx.lineTo(X(x), Y(H));
       }
-      for (let y = 0; y <= geometry.heightMm + 1e-6; y += geometry.cellMm) {
+      for (let y = 0; y <= H + 1e-6; y += geometry.cellMm) {
         ctx.moveTo(X(0), Y(y));
-        ctx.lineTo(X(geometry.widthMm), Y(y));
+        ctx.lineTo(X(W), Y(y));
       }
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(30,30,30,0.6)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(X(0), Y(0), geometry.widthMm * scale, geometry.heightMm * scale);
+    ctx.strokeRect(X(0), Y(0), W * scale, H * scale);
 
-    // Поля и центральный разрыв (зона, где перо не пишет).
+    // Красные поля: на развороте — по внешним краям обеих страниц, посередине сгиб.
+    ctx.strokeStyle = MARGIN_RED;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(X(geometry.marginLeftMm), Y(0));
+    ctx.lineTo(X(geometry.marginLeftMm), Y(H));
+    if (spread || geometry.marginRightMm > 0) {
+      ctx.moveTo(X(W - geometry.marginRightMm), Y(0));
+      ctx.lineTo(X(W - geometry.marginRightMm), Y(H));
+    }
+    ctx.stroke();
+    if (spread) {
+      ctx.setLineDash([6, 3]);
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(X(W / 2), Y(0));
+      ctx.lineTo(X(W / 2), Y(H));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Область письма и центральный разрыв.
     const area = writableArea(geometry);
     ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = 'rgba(200,60,60,0.7)';
+    ctx.strokeStyle = 'rgba(120,120,120,0.6)';
+    ctx.lineWidth = 0.75;
     ctx.strokeRect(X(area.left), Y(area.top), area.width * scale, area.height * scale);
     ctx.setLineDash([]);
-    const gap = centralGapZone(geometry);
-    if (gap) {
+    if (geometry.centerGapEnabled && geometry.centerGapMm > 0) {
+      const center = spread ? W / 2 : area.left + area.width / 2;
       ctx.fillStyle = 'rgba(224,160,0,0.16)';
-      ctx.fillRect(X(gap.startMm), Y(area.top), (gap.endMm - gap.startMm) * scale, area.height * scale);
+      ctx.fillRect(X(center - geometry.centerGapMm / 2), Y(area.top), geometry.centerGapMm * scale, area.height * scale);
     }
 
     // Рабочие штрихи и холостые переезды — дорисовка в отдельном слое без полной перерисовки.
@@ -249,21 +284,22 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
       }
     }
 
-    // Размеры ГОСТ 2.307 — только на превью.
+    // Размеры ГОСТ 2.307 — только на превью, в тёмной зоне за пределами листа.
     ctx.strokeStyle = DIM;
     ctx.fillStyle = DIM;
     for (const item of overlay.primitives) drawPrimitive(ctx, item, X, Y, scale);
-  }, [time, width, geometry, overlay, extent, playback, showTravel]);
+  }, [time, width, geometry, overlay, extent, playback, showTravel, spread]);
 
   const total = playback.totalTime;
   const sliderValue = total > 0 ? Math.round((time / total) * 1000) : 0;
 
   return (
     <div ref={wrapperRef} style={{ display: 'grid', gap: 8 }}>
-      <canvas ref={canvasRef} style={{ width: '100%', display: 'block' }} aria-label='Превью листа и траектории пера' />
+      <canvas ref={canvasRef} style={{ width: '100%', display: 'block', borderRadius: 6 }} aria-label='Превью листа и траектории пера' />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <button
           type='button'
+          className='oh-button'
           disabled={!playback.segments.length}
           onClick={() => {
             if (!playing && timeRef.current >= playback.totalTime) {
@@ -277,6 +313,7 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
         </button>
         <button
           type='button'
+          className='oh-button'
           onClick={() => {
             setPlaying(false);
             timeRef.current = 0;
@@ -310,8 +347,8 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
           </select>
         </label>
       </div>
-      <div style={{ fontSize: 12, opacity: 0.8 }}>
-        <span style={{ borderBottom: `2px solid ${INK}`, marginRight: 4 }}>Рабочий ход (перо опущено)</span>
+      <div style={{ fontSize: 12, opacity: 0.85 }}>
+        <span style={{ borderBottom: `2px solid ${PAPER}`, marginRight: 4 }}>Рабочий ход (перо опущено)</span>
         {playback.drawLengthMm.toFixed(0)} мм ·{' '}
         <span style={{ borderBottom: `2px dashed ${TRAVEL}`, marginRight: 4 }}>Холостой переезд (перо поднято)</span>
         {playback.travelLengthMm.toFixed(0)} мм
