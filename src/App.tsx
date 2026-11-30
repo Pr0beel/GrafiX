@@ -18,6 +18,7 @@ import PlotterFooter from "./components/plotter/PlotterFooter";
 import AppHeader from "./components/shell/AppHeader";
 import MenuButton from "./components/shell/MenuButton";
 import Icon from "./components/Icon";
+import { TrajectoryPlayer } from "./components/TrajectoryPlayer";
 import { serializePlotterGcode } from "./gcode/penModel";
 import { requestPrint } from "./lib/print";
 import { useDocumentPersistence } from "./hooks/useDocumentPersistence";
@@ -25,6 +26,7 @@ import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useIntegratedPlotter } from "./hooks/useIntegratedPlotter";
 import { usePreviewInteractions } from "./hooks/usePreviewInteractions";
 import { useRenderedPages } from "./hooks/useRenderedPages";
+import { useStudioSettings } from "./hooks/useStudioSettings";
 import { downloadFile } from "./lib/files";
 import { loadStoredGFonts, saveStoredGFont } from "./lib/customGFonts";
 import { getPageMetrics } from "./lib/pagination";
@@ -40,6 +42,7 @@ import {
 } from "./lib/storage";
 import { renderMarkdown } from "./markdown";
 import { loadGFont } from "./plotter/gfont";
+import { previewGeometry } from "./plotter/previewGeometry";
 import { htmlToPlotterText } from "./plotter/richText";
 import {
   analyzeNaturalness,
@@ -94,6 +97,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const [customFontsReady, setCustomFontsReady] = useState(false);
   const [texRenderer, setTexRenderer] = useState(null);
   const [saveNotice, setSaveNotice] = useState(null);
+  const [gostOpen, setGostOpen] = useState(false);
+  const [studio, setStudio] = useStudioSettings();
 
   const showLocalSaveError = useCallback(() => {
     setSaveNotice({
@@ -704,6 +709,11 @@ export default function App({ active = true }: { active?: boolean }) {
     onResetProgress: () => setActiveSheetIndex(0),
     pending: calculationPending,
   });
+  // Геометрия превью «Лист и размеры» берётся из той же миллиметровой раскладки, по которой строится задание.
+  const gostGeometry = useMemo(
+    () => previewGeometry(layoutMetrics, plotterWorkspace.activeLayout?.page, settings.pageSize === "NotebookSpread"),
+    [layoutMetrics, plotterWorkspace.activeLayout, settings.pageSize],
+  );
   useEffect(() => {
     if (plotterWorkspace.running) {
       setEditorExpanded(false);
@@ -844,6 +854,20 @@ export default function App({ active = true }: { active?: boolean }) {
           },
         ]}
       />
+      <button
+        type="button"
+        className="oh-button"
+        aria-pressed={gostOpen}
+        disabled={!plotterEnabled || plotterWorkspace.running}
+        title={
+          plotterEnabled
+            ? "Превью листа с анимацией траектории и размерами ГОСТ 2.307"
+            : "Для превью траектории выберите однолинейный GFont"
+        }
+        onClick={() => setGostOpen((value) => !value)}
+      >
+        <span>Лист и размеры</span>
+      </button>
       <button
         type="button"
         className="oh-button is-primary"
@@ -1001,6 +1025,77 @@ export default function App({ active = true }: { active?: boolean }) {
             settingsCollapsed={settingsCollapsed}
           />
           )}
+        </div>
+      )}
+
+      {gostOpen && plotterEnabled && workspaceMode === "document" && (
+        <div
+          role="dialog"
+          aria-label="Лист и размеры ГОСТ"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 60,
+            overflow: "auto",
+            padding: 16,
+            display: "grid",
+            gap: 12,
+            alignContent: "start",
+            background: "#17181b",
+            color: "#e6e6e6",
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+            <strong>Лист и размеры</strong>
+            <button
+              type="button"
+              className="oh-button"
+              disabled={plotterWorkspace.activeIndex <= 0}
+              onClick={() => setActiveSheetIndex(Math.max(0, plotterWorkspace.activeIndex - 1))}
+            >
+              ←
+            </button>
+            <span>{`Лист ${plotterWorkspace.activeIndex + 1} / ${Math.max(1, plotterWorkspace.layouts.length)}`}</span>
+            <button
+              type="button"
+              className="oh-button"
+              disabled={plotterWorkspace.activeIndex >= plotterWorkspace.layouts.length - 1}
+              onClick={() =>
+                setActiveSheetIndex(Math.min(plotterWorkspace.layouts.length - 1, plotterWorkspace.activeIndex + 1))
+              }
+            >
+              →
+            </button>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={studio.showGostDimensions}
+                onChange={(event) => setStudio({ ...studio, showGostDimensions: event.target.checked })}
+              />
+              Показать размеры ГОСТ 2.307
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={studio.showTravelMoves}
+                onChange={(event) => setStudio({ ...studio, showTravelMoves: event.target.checked })}
+              />
+              Холостые переезды
+            </label>
+            <span style={{ opacity: 0.7 }}>
+              {`${gostGeometry.widthMm.toFixed(0)} × ${gostGeometry.heightMm.toFixed(0)} мм, клетка ${gostGeometry.cellMm} мм`}
+            </span>
+            <button type="button" className="oh-button" onClick={() => setGostOpen(false)}>
+              Закрыть
+            </button>
+          </div>
+          <TrajectoryPlayer
+            geometry={gostGeometry}
+            strokes={plotterWorkspace.activeLayout?.strokes || []}
+            spread={settings.pageSize === "NotebookSpread"}
+            showGost={studio.showGostDimensions}
+            showTravel={studio.showTravelMoves}
+          />
         </div>
       )}
 
