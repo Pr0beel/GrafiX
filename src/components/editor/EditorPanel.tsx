@@ -467,7 +467,16 @@ export default function EditorPanel({
 
   return (
     <section className="editor-panel panel" inert={locked}>
-      <div className="oh-toolbar editor-toolbar">
+      <textarea
+        ref={textareaRef}
+        className="markdown-editor"
+        value={activeSource}
+        spellCheck={sourceMode === "markdown"}
+        onChange={(event) => setActiveSource(event.target.value)}
+        onKeyDown={handleEditorKeyDown}
+        aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
+      />
+      <footer className="oh-statusbar editor-footer">
         <div
           className="oh-segmented"
           role="tablist"
@@ -490,6 +499,11 @@ export default function EditorPanel({
             LaTeX
           </button>
         </div>
+
+        <span>
+          {plural(wordCount, "слово", "слова", "слов")} ·{" "}
+          {plural(characterCount, "символ", "символа", "символов")}
+        </span>
         <span className="oh-spacer" />
         <button
           type="button"
@@ -540,22 +554,6 @@ export default function EditorPanel({
         >
           К листу
         </button>
-      </div>
-      <textarea
-        ref={textareaRef}
-        className="markdown-editor"
-        value={activeSource}
-        spellCheck={sourceMode === "markdown"}
-        onChange={(event) => setActiveSource(event.target.value)}
-        onKeyDown={handleEditorKeyDown}
-        aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
-      />
-      <footer className="oh-statusbar editor-footer">
-        <span>
-          {plural(wordCount, "слово", "слова", "слов")} ·{" "}
-          {plural(characterCount, "символ", "символа", "символов")}
-        </span>
-        <span className="oh-spacer" />
         <button
           type="button"
           className="oh-link-button"

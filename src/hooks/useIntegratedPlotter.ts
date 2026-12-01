@@ -182,6 +182,7 @@ export function useIntegratedPlotter({
   onResetProgress = () => {},
   pending = false,
   overrides = null,
+  customFontPending = false,
 }) {
   const pageTexts = useStablePageTexts(incomingPageTexts);
   const layoutCache = useRef(new Map());
@@ -257,6 +258,12 @@ export function useIntegratedPlotter({
     setFontStatus(
       isCustomFont ? "Загрузка своего шрифта…" : "Загрузка встроенного шрифта…",
     );
+    if (isCustomFont && !customFont?.font && customFontPending) {
+      // Библиотека своих шрифтов ещё читается из хранилища: не показываем «шрифт отсутствует» раньше времени.
+      return () => {
+        cancelled = true;
+      };
+    }
     const pendingFont = isCustomFont
       ? customFont?.font
         ? Promise.resolve(customFont.font)
@@ -286,7 +293,7 @@ export function useIntegratedPlotter({
     return () => {
       cancelled = true;
     };
-  }, [enabled, fontId, customFont]);
+  }, [enabled, fontId, customFont, customFontPending]);
 
   useEffect(() => {
     if (!enabled || !font) return undefined;
@@ -1080,6 +1087,13 @@ export function useIntegratedPlotter({
     }),
     playback,
     connect: () => safeAction(() => plotter.connect(config.profile, config)),
+    // Отключение, которое работает и при зависшем соединении: сбрасывает очередь, закрывает порт и состояние UI.
+    forceDisconnect: async () => {
+      try { await Promise.race([plotter.disconnect(), new Promise((resolve) => setTimeout(resolve, 4000))]); } catch { /* порт уже закрыт */ }
+      setOriginConfirmed(false);
+      setBusy(false);
+      return true;
+    },
     disconnect: async () => {
       const success = await safeAction(plotter.disconnect);
       if (success) setOriginConfirmed(false);

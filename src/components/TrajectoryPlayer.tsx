@@ -3,7 +3,7 @@ import { buildGostOverlay, type OverlayPrimitive } from '../plotter/gostDimensio
 import { writableArea, type SecondPageSettings, type SheetGeometry } from '../plotter/sheetGeometry';
 import { buildPlayback, sampleAt, type Playback, type StrokeLike, type XY } from '../plotter/trajectoryPlayback';
 
-const SPEEDS = [1, 2, 5, 10, 25, 100];
+const SPEEDS = [1, 5, 20];
 const BACKGROUND = '#17181b';
 const PAPER = '#fffdf8';
 const INK = '#1b1b1b';
@@ -18,6 +18,8 @@ export interface TrajectoryPlayerProps {
   /** Переключатель «Показать/скрыть размеры ГОСТ». Размеры рисуются только здесь, на превью. */
   showGost: boolean;
   showTravel?: boolean;
+  /** Максимальная высота холста, px: лист целиком вписывается по высоте. */
+  fitHeight?: number | null;
   /** Разворот тетради: две страницы, поля по внешним краям, сгиб посередине. */
   spread?: boolean;
   secondPage?: SecondPageSettings | null;
@@ -91,7 +93,7 @@ function paintSegment(
   ctx.setLineDash([]);
 }
 
-export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = true, spread = false, secondPage = null }: TrajectoryPlayerProps) {
+export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = true, spread = false, secondPage = null, fitHeight = null }: TrajectoryPlayerProps) {
   const playback = useMemo(() => buildPlayback(strokes), [strokes]);
   const overlay = useMemo(
     () => buildGostOverlay(geometry, { enabled: showGost, secondPage, spread }),
@@ -110,7 +112,9 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
   const [time, setTime] = useState(playback.totalTime);
   const timeRef = useRef(time);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(10);
+  const [speed, setSpeed] = useState(5);
+  const ghostRef = useRef<HTMLCanvasElement | null>(null);
+  const ghostKey = useRef('');
 
   useEffect(() => {
     const node = wrapperRef.current;
@@ -154,7 +158,7 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
     if (!canvas) return;
     const extentW = extent.maxX - extent.minX;
     const extentH = extent.maxY - extent.minY;
-    const cssWidth = width;
+    const cssWidth = fitHeight ? Math.max(120, Math.min(width, Math.floor((fitHeight * extentW) / extentH))) : width;
     const cssHeight = Math.max(80, Math.round((cssWidth * extentH) / extentW));
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const pixelWidth = Math.round(cssWidth * dpr);
@@ -262,7 +266,28 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
       paintSegment(layerCtx, playback.segments[index]!, X, Y, scale, showTravel);
     }
     state.count = done;
+    // Бледный контур всего текста под активным штрихом: лист не выглядит пустым при «В начало».
+    let ghost = ghostRef.current;
+    if (!ghost) {
+      ghost = document.createElement('canvas');
+      ghostRef.current = ghost;
+    }
+    const ghostId = `${key}:${playback.segments.length}`;
+    if (ghost.width !== pixelWidth || ghost.height !== pixelHeight || ghostKey.current !== ghostId) {
+      ghost.width = pixelWidth;
+      ghost.height = pixelHeight;
+      const ghostCtx = ghost.getContext('2d');
+      if (ghostCtx) {
+        ghostCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ghostCtx.globalAlpha = 0.18;
+        for (const segment of playback.segments) {
+          if (segment.penDown) paintSegment(ghostCtx, segment, X, Y, scale, false);
+        }
+      }
+      ghostKey.current = ghostId;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(ghost, 0, 0);
     ctx.drawImage(layer, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -288,14 +313,14 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
     ctx.strokeStyle = DIM;
     ctx.fillStyle = DIM;
     for (const item of overlay.primitives) drawPrimitive(ctx, item, X, Y, scale);
-  }, [time, width, geometry, overlay, extent, playback, showTravel, spread]);
+  }, [time, width, geometry, overlay, extent, playback, showTravel, spread, fitHeight]);
 
   const total = playback.totalTime;
   const sliderValue = total > 0 ? Math.round((time / total) * 1000) : 0;
 
   return (
     <div ref={wrapperRef} style={{ display: 'grid', gap: 8 }}>
-      <canvas ref={canvasRef} style={{ width: '100%', display: 'block', borderRadius: 6 }} aria-label='Превью листа и траектории пера' />
+      <canvas ref={canvasRef} style={{ display: 'block', margin: '0 auto', borderRadius: 2 }} aria-label='Превью листа и траектории пера' />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <button
           type='button'
@@ -309,7 +334,7 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
             setPlaying(!playing);
           }}
         >
-          {playing ? 'Пауза' : 'Воспроизвести'}
+          {playing ? 'Пауза' : 'Старт'}
         </button>
         <button
           type='button'
@@ -341,7 +366,7 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
           <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
             {SPEEDS.map((value) => (
               <option key={value} value={value}>
-                ×{value}
+                {value}×
               </option>
             ))}
           </select>

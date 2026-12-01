@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { fromMm, normalizeSheetGeometry, parseLengthInput, type LengthUnit, type SheetGeometry } from '../plotter/sheetGeometry';
+import ParamHint from './plotter/ParamHint';
 import type { StudioSettings } from '../lib/sheetSettingsStore';
 
 const fieldStyle: CSSProperties = { display: 'grid', gap: 2, fontSize: 13 };
@@ -52,24 +53,54 @@ function LengthInput(props: {
 }
 
 /**
- * Режимы раскладки, которые действительно влияют на траекторию: раздельные буквы, свободный
- * межстрочный шаг (даже 0) и центральный разрыв. Изменения сохраняются автоматически.
+ * Раскладка листа: межстрочный шаг (по клетке / свободный), раздельные буквы и центральный разрыв.
+ * Всё в миллиметрах; изменения сохраняются автоматически.
  */
-export function SheetControls({ settings, onChange }: { settings: StudioSettings; onChange: (next: StudioSettings) => void }) {
+export function SheetControls({
+  settings,
+  onChange,
+  minLineStepMm = 0,
+  grid,
+}: {
+  settings: StudioSettings;
+  onChange: (next: StudioSettings) => void;
+  minLineStepMm?: number;
+  /** Шаг «по клетке»: текущий шаг в мм и запись нового значения в интервал строк документа. */
+  grid?: { lineHeightMm: number; onLineHeightMm: (mm: number) => void };
+}) {
   const g = settings.geometry;
-  const unit = settings.unit;
+  const unit: LengthUnit = 'mm';
   const setGeometry = (patch: Partial<SheetGeometry>) =>
     onChange({ ...settings, geometry: normalizeSheetGeometry({ ...g, ...patch }) });
+  const free = settings.freeLineSpacing || !grid;
+  const tooSmall = free && minLineStepMm > 0 && g.lineStepMm < minLineStepMm;
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-end' }}>
-      <label style={fieldStyle}>
-        <span>Единицы</span>
-        <select value={unit} onChange={(event) => onChange({ ...settings, unit: event.target.value === 'cm' ? 'cm' : 'mm' })}>
-          <option value='mm'>мм</option>
-          <option value='cm'>см</option>
-        </select>
-      </label>
+    <div style={{ display: 'grid', gap: 12 }}>
+      <div style={{ display: 'grid', gap: 6 }}>
+        <span style={{ fontSize: 13 }}>Межстрочный шаг</span>
+        <div className='oh-segmented' role='group' aria-label='Режим шага строк'>
+          <button type='button' aria-pressed={!free} disabled={!grid} onClick={() => onChange({ ...settings, freeLineSpacing: false })}>
+            По клетке
+          </button>
+          <button type='button' aria-pressed={free} onClick={() => onChange({ ...settings, freeLineSpacing: true })}>
+            Свободный
+          </button>
+        </div>
+        <LengthInput
+          label='Шаг, мм'
+          valueMm={free ? g.lineStepMm : grid!.lineHeightMm}
+          unit={unit}
+          hint='Не меньше 0,8 высоты шрифта: при меньшем значении в задании применяется этот минимум'
+          onCommit={(mm) => (free ? setGeometry({ lineStepMm: mm }) : grid!.onLineHeightMm(Math.max(mm, minLineStepMm)))}
+        />
+        {tooSmall && (
+          <span role='status' style={{ fontSize: 12, color: '#e4c18b' }}>
+            {`Шаг меньше безопасного: в задании будет ${String(Number(minLineStepMm.toFixed(1))).replace('.', ',')} мм`}
+          </span>
+        )}
+      </div>
+      <ParamHint kind='separate'>
       <label style={checkStyle}>
         <input
           type='checkbox'
@@ -78,25 +109,9 @@ export function SheetControls({ settings, onChange }: { settings: StudioSettings
         />
         Раздельные буквы (без связок)
       </label>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-        <label style={checkStyle}>
-          <input
-            type='checkbox'
-            checked={settings.freeLineSpacing}
-            onChange={(event) => onChange({ ...settings, freeLineSpacing: event.target.checked })}
-          />
-          Свободный межстрочный шаг
-        </label>
-        <LengthInput
-          label='Шаг строк'
-          valueMm={g.lineStepMm}
-          unit={unit}
-          disabled={!settings.freeLineSpacing}
-          hint='Любое значение от 0: 0 — строки накладываются, 0,1 и меньше тоже допустимы'
-          onCommit={(mm) => setGeometry({ lineStepMm: mm })}
-        />
-      </div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+      </ParamHint>
+      <ParamHint kind='centerGap'>
+      <div style={{ display: 'grid', gap: 6 }}>
         <label style={checkStyle}>
           <input
             type='checkbox'
@@ -111,7 +126,7 @@ export function SheetControls({ settings, onChange }: { settings: StudioSettings
           Центральный разрыв
         </label>
         <LengthInput
-          label='Ширина разрыва'
+          label='Ширина разрыва, мм'
           valueMm={g.centerGapMm}
           unit={unit}
           disabled={!g.centerGapEnabled}
@@ -119,6 +134,7 @@ export function SheetControls({ settings, onChange }: { settings: StudioSettings
           onCommit={(mm) => setGeometry({ centerGapMm: mm, centerGapEnabled: mm > 0 })}
         />
       </div>
+      </ParamHint>
     </div>
   );
 }

@@ -27,17 +27,21 @@ internal sealed class PortPickerDialog : Form
         _ports.DropDownStyle = ComboBoxStyle.DropDownList;
         _ports.Location = new Point(16, 49);
         _ports.Size = new Size(468, 28);
-        _ports.DataSource = ports.ToArray();
+        // Items.AddRange вместо DataSource: привязка данных откладывается до создания handle,
+        // и SelectedIndex = 0 падал с «Значение '0' недопустимо для 'SelectedIndex'».
+        _ports.Items.AddRange(ports.Cast<object>().ToArray());
 
-        var selectedIndex = ports
-            .Select((port, index) => (port, index))
-            .FirstOrDefault(item =>
-                string.Equals(
-                    item.port.Path,
-                    previouslySelectedPath,
-                    StringComparison.OrdinalIgnoreCase))
-            .index;
-        _ports.SelectedIndex = selectedIndex;
+        var selectedIndex = -1;
+        for (var i = 0; i < ports.Count; i++)
+        {
+            if (string.Equals(ports[i].Path, previouslySelectedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                selectedIndex = i;
+                break;
+            }
+        }
+        if (selectedIndex < 0 && _ports.Items.Count > 0) selectedIndex = 0;
+        if (selectedIndex >= 0 && selectedIndex < _ports.Items.Count) _ports.SelectedIndex = selectedIndex;
 
         var connect = new Button
         {
@@ -60,5 +64,5 @@ internal sealed class PortPickerDialog : Form
     }
 
     public SerialPortDescriptor? SelectedPort =>
-        _ports.SelectedItem as SerialPortDescriptor;
+        _ports.SelectedIndex >= 0 ? _ports.SelectedItem as SerialPortDescriptor : null;
 }

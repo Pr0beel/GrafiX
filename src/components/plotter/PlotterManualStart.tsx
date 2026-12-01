@@ -53,9 +53,9 @@ export default function PlotterManualStart({ workspace, workshop = false }: { wo
         : "Запоминает выбранную привязку по X/Y. Запись запускается отдельно."}
       data-plotter-motion="" onClick={selected === "text" ? workspace.setTextStart : workspace.setManualStart}>
       <Icon name="crosshair" />
-      <span>{workspace.originConfirmed ? "Запомнить новую точку" : "Запомнить эту точку"}</span>
+      <span>{workspace.originConfirmed || workspace.textStartChanged ? "Запомнить новую точку" : "Запомнить эту точку"}</span>
     </button>
-    {selected === "text" && workspace.textStartChanged && <p role="status">Начало макета изменилось. Запомните точку текста заново.</p>}
+    {selected === "text" && workspace.textStartChanged && <p role="status">Зелёная точка старта сдвинулась. Подведите перо к новому первому штриху и нажмите «Запомнить новую точку».</p>}
     {selected === "sheet" && workspace.originConfirmed && <PaperAlignmentSteps workspace={workspace} locked={locked} />}
     {!workspace.penPositionsVerified && <button className="oh-link-button" type="button"
       onClick={() => window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "device" }))}>

@@ -83,43 +83,7 @@ internal sealed class MainForm : Form, IMessageFilter
         AutoScaleMode = AutoScaleMode.Dpi;
         AllowDrop = true;
         Controls.Add(_webView);
-        var menu = new MenuStrip { Renderer = new FlatMenuRenderer() };
-        ToolStripMenuItem Add(ToolStripMenuItem parent, string label, string action, Keys shortcut = Keys.None) {
-            var item = new ToolStripMenuItem(label) { ShortcutKeys = shortcut };
-            item.Click += async (_, _) => await RunMenuCommand(action);
-            parent.DropDownItems.Add(item); _menuItems[action] = item; return item;
-        }
-        var fileMenu = new ToolStripMenuItem("Файл");
-        Add(fileMenu, "Открыть G-code…", "open", Keys.Control | Keys.O);
-        Add(fileMenu, "Печать…", "print", Keys.Control | Keys.P);
-        menu.Items.Add(fileMenu);
-        var workspaceMenu = new ToolStripMenuItem("Рабочее пространство");
-        Add(workspaceMenu, "Документ", "document", Keys.Control | Keys.Shift | Keys.D1);
-        Add(workspaceMenu, "Мастерская плоттера", "workshop", Keys.Control | Keys.Shift | Keys.D2);
-        Add(workspaceMenu, "Плоттер", "device", Keys.Control | Keys.Shift | Keys.D3);
-        workspaceMenu.DropDownItems.Add(new ToolStripSeparator());
-        Add(workspaceMenu, "Редактор текста", "editor", Keys.Control | Keys.Alt | Keys.E);
-        Add(workspaceMenu, "Панель настроек", "settings", Keys.Control | Keys.Alt | Keys.S);
-        workspaceMenu.DropDownItems.Add(new ToolStripSeparator());
-        var themeMenu = new ToolStripMenuItem("Оформление");
-        Add(themeMenu, "Как в системе", "appearance:system");
-        Add(themeMenu, "Светлое", "appearance:light");
-        Add(themeMenu, "Тёмное", "appearance:dark");
-        workspaceMenu.DropDownItems.Add(themeMenu);
-        menu.Items.Add(workspaceMenu);
-        UpdateMenu();
-        var helpMenu = new ToolStripMenuItem("Справка");
-        var contact = new ToolStripMenuItem("Связаться с разработчиком");
-        contact.Click += (_, _) => Process.Start(new ProcessStartInfo("https://renothingg.github.io/?contact") { UseShellExecute = true });
-        helpMenu.DropDownItems.Add(contact); menu.Items.Add(helpMenu);
-        MainMenuStrip = menu;
-        Controls.Add(menu);
-
-        var plotterMenu = new ToolStripMenuItem("Плоттер");
-        var stopItem = new ToolStripMenuItem("СТОП — отменить движения") { ShortcutKeys = Keys.Control | Keys.OemPeriod };
-        stopItem.Click += async (_, _) => { if (_nativeBridge is { } bridge) await bridge.StopFromNativeUIAsync(); };
-        plotterMenu.DropDownItems.Add(stopItem);
-        menu.Items.Add(plotterMenu);
+        // Верхнего системного меню нет: действия живут в веб-шапке, горячие клавиши обрабатывает ProcessCmdKey.
         Application.AddMessageFilter(this);
         LoadApplicationIcon();
         Shown += async (_, _) => await InitializeWebViewAsync();

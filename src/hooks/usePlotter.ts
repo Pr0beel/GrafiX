@@ -702,9 +702,12 @@ export function usePlotter() {
         clearTimeout(pending.timeout);
         pending.reject(new Error("Соединение закрыто."));
       }
-      try { await reader?.cancel(); } catch { /* already closed */ }
+      // Зависший порт не должен держать UI: каждое закрытие ограничено по времени.
+      const bounded = (task: Promise<unknown> | undefined) =>
+        Promise.race([Promise.resolve(task).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))]);
+      await bounded(reader?.cancel());
       try { writer?.releaseLock(); } catch { /* already closed */ }
-      try { await port?.close(); } catch { /* already closed */ }
+      await bounded(port?.close());
       if (epoch === connectionEpochRef.current) {
         setStatus("disconnected");
         clearMachineStatus();

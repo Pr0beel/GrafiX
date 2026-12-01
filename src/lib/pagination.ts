@@ -3,6 +3,16 @@ import { isExerciseLabel } from "../handwriting/headings";
 import { physicalSheetIndex, writingStartY } from "../plotter/writingStart";
 import { isNotebookSpread, notebookColumnWidth, notebookLineHeight } from "./notebookGrid";
 
+/** Запас справа под «живой почерк»: наклон, ширина букв и разброс строк выносят чернила за расчётный край (как в job.ts). */
+export function liveHandwritingReserve(settings): number {
+  if (!settings.trueHandwriting) return 0;
+  const fontSize = Number(settings.fontSize) || 27;
+  const life = Math.max(0, Math.min(100, Number(settings.lineLife ?? 0))) / 100;
+  const slantDeg = Math.min(35, Math.abs(Number(settings.authorSlant) || 0) + life * 1.6);
+  const widthExtra = Math.max(0, Math.min(1.22, Number(settings.authorWidth || 100) / 100) - 1);
+  return Math.tan((slantDeg * Math.PI) / 180) * fontSize * 0.8 + fontSize * (0.08 + widthExtra * 0.6) + life * 2.6;
+}
+
 export function getPageMetrics(settings) {
   const page = PAGE_SIZES[settings.pageSize];
   const landscape = settings.pageOrientation === "landscape";
@@ -27,10 +37,8 @@ export function getPageMetrics(settings) {
     ),
     contentWidth: isNotebookSpread(settings)
       ? notebookColumnWidth(settings, width)
-      : Math.min(
-          settings.textWidth,
-          Math.max(220, writableWidth - horizontalMargin - spreadInnerMargin),
-        ),
+      : // Ширина блока вычисляется из геометрии листа: ширина − поле слева − поле справа.
+        Math.max(220, writableWidth - horizontalMargin - (Number(settings.marginRight) >= 0 ? Number(settings.marginRight) : 38) - liveHandwritingReserve(settings)),
   };
 }
 

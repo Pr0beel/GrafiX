@@ -63,6 +63,22 @@ export default function PreviewPanel({
           : pages.map((page) => [page]),
     [isNotebookSpread, pages, plotterMode, plotterWorkspace.layouts.length],
   );
+  // При переходе в «2 листа» оба листа должны целиком помещаться по ширине: при необходимости уменьшаем масштаб.
+  useEffect(() => {
+    if (viewMode !== "spread" || isNotebookSpread) return;
+    const viewport = previewRef?.current;
+    if (!viewport) return;
+    const frame = requestAnimationFrame(() => {
+      const available = viewport.clientWidth - 2 * 72 - 10;
+      const needed = metrics.width * 2 * (settings.zoom / 100);
+      if (available > 0 && needed > available) {
+        setZoom(Math.max(10, Math.floor((available / (metrics.width * 2)) * 100)));
+      }
+      viewport.scrollLeft = 0;
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode]);
   const startPage = settings.writingStartEnabled ? settings.writingStartPage : 0;
   const navigatedStart = useRef(startPage);
   useEffect(() => {
@@ -294,9 +310,7 @@ export default function PreviewPanel({
                         }
                       />
                       {plotterWorkspace.busy && (
-                        <div className="integrated-plotter-loading">
-                          Строю траекторию…
-                        </div>
+                        <div className="calc-bar" role="progressbar" aria-label="Пересчёт листа" />
                       )}
                     </>
                   ) : (

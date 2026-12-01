@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   writingStartPositions: {} as Record<string, number>,
   marginLeft: 76,
   marginLeftEven: 94,
+  marginRight: 38,
   marginBottom: 0,
   textRotation: 0,
   pageColor: "#fffdf8",

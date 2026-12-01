@@ -16,6 +16,7 @@ import EmergencyStopNotice from "./components/plotter/EmergencyStopNotice";
 import PlotterDevicePage from "./components/plotter/PlotterDevicePage";
 import PlotterFooter from "./components/plotter/PlotterFooter";
 import AppHeader from "./components/shell/AppHeader";
+import WelcomeScreen, { readSkipWelcome } from "./components/WelcomeScreen";
 import MenuButton from "./components/shell/MenuButton";
 import Icon from "./components/Icon";
 import { TrajectoryPlayer } from "./components/TrajectoryPlayer";
@@ -27,7 +28,6 @@ import { useIntegratedPlotter } from "./hooks/useIntegratedPlotter";
 import { usePreviewInteractions } from "./hooks/usePreviewInteractions";
 import { useRenderedPages } from "./hooks/useRenderedPages";
 import { useStudioSettings } from "./hooks/useStudioSettings";
-import { SheetControls } from "./components/SheetControls";
 import { layoutOverridesFrom } from "./lib/sheetSettingsStore";
 import { downloadFile } from "./lib/files";
 import { loadStoredGFonts, saveStoredGFont } from "./lib/customGFonts";
@@ -62,6 +62,7 @@ export default function App({ active = true }: { active?: boolean }) {
       return "document";
     }
   });
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !readSkipWelcome());
   const [markdown, setMarkdown] = useState(() =>
     loadStoredText(STORAGE_KEYS.markdown, SAMPLE_MARKDOWN),
   );
@@ -100,7 +101,20 @@ export default function App({ active = true }: { active?: boolean }) {
   const [texRenderer, setTexRenderer] = useState(null);
   const [saveNotice, setSaveNotice] = useState(null);
   const [gostOpen, setGostOpen] = useState(false);
+  useEffect(() => {
+    if (!gostOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setGostOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [gostOpen]);
   const [studio, setStudio] = useStudioSettings();
+  const [gostFit, setGostFit] = useState(true);
+  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === "undefined" ? 900 : window.innerHeight));
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const showLocalSaveError = useCallback(() => {
     setSaveNotice({
@@ -252,13 +266,17 @@ export default function App({ active = true }: { active?: boolean }) {
     };
   }, [sourceMode, texRenderer]);
 
-  const customPlotterFont = useMemo(
-    () =>
-      customPlotterFonts.find(
-        (item) => item.plotterFontId === settings.plotterFontId,
-      ) || null,
-    [customPlotterFonts, settings.plotterFontId],
-  );
+  const customPlotterFont = useMemo(() => {
+    const id = settings.plotterFontId || "";
+    if (!id.startsWith("custom")) return null;
+    // Точное совпадение по id, затем по сырому id записи и по старому значению "custom" (самый свежий шрифт).
+    return (
+      customPlotterFonts.find((item) => item.plotterFontId === id) ||
+      customPlotterFonts.find((item) => item.id === id.replace(/^custom:/, "")) ||
+      (id === "custom" ? customPlotterFonts[0] : null) ||
+      null
+    );
+  }, [customPlotterFonts, settings.plotterFontId]);
 
   useEffect(() => {
     if (
@@ -282,6 +300,7 @@ export default function App({ active = true }: { active?: boolean }) {
       settings.marginTop,
       settings.marginLeft,
       settings.marginLeftEven,
+      settings.marginRight,
       settings.marginBottom,
       settings.textWidth,
     ],
@@ -303,19 +322,21 @@ export default function App({ active = true }: { active?: boolean }) {
       writingStartPositions: settings.writingStartPositions,
       marginLeft: settings.marginLeft,
       marginLeftEven: settings.marginLeftEven,
+      marginRight: settings.marginRight,
       marginBottom: settings.marginBottom,
       pageSize: settings.pageSize,
       pageOrientation: settings.pageOrientation,
       seed: settings.seed,
-      directionChance: settings.directionChance,
+      directionChance: 0,
       wordFrequency: settings.wordFrequency,
-      maxWordTilt: settings.maxWordTilt,
-      maxLift: settings.maxLift,
+      // Эти параметры не попадают в траекторию плоттера: фиксируем 0, чтобы превью совпадало с записью.
+      maxWordTilt: 0,
+      maxLift: 0,
       fontRandomization: settings.fontRandomization,
-      maxLetterSpacing: settings.maxLetterSpacing,
+      maxLetterSpacing: 0,
       letterFrequency: settings.letterFrequency,
-      maxLineDrift: settings.maxLineDrift,
-      maxLineIndent: settings.maxLineIndent,
+      maxLineDrift: 0,
+      maxLineIndent: 0,
       trueHandwriting: settings.trueHandwriting,
       glyphVariation: settings.glyphVariation,
       connectionStrength: settings.connectionStrength,
@@ -346,6 +367,7 @@ export default function App({ active = true }: { active?: boolean }) {
       settings.marginTop,
       settings.marginLeft,
       settings.marginLeftEven,
+      settings.marginRight,
       settings.marginBottom,
       settings.pageSize,
       settings.writingStartEnabled,
@@ -708,6 +730,7 @@ export default function App({ active = true }: { active?: boolean }) {
     enabled: plotterEnabled || workspaceMode !== "document",
     fontId: settings.plotterFontId,
     customFont: customPlotterFont,
+    customFontPending: !customFontsReady,
     pageTexts: plotterPageTexts,
     pageBlocks: plotterLayoutBlocks,
     settings: deferredSettings,
@@ -838,6 +861,25 @@ export default function App({ active = true }: { active?: boolean }) {
       "text/plain;charset=utf-8",
     );
   };
+  const setAppearance = (value: string) => {
+    try { localStorage.setItem("openhand.appearance", value); } catch { /* optional */ }
+    window.dispatchEvent(new CustomEvent("openhand:appearance", { detail: value }));
+  };
+  const nativeCommand = (name: string) =>
+    window.dispatchEvent(new CustomEvent("openhand:native-command", { detail: name }));
+  const inDocument = workspaceMode === "document";
+  const menuItems = [
+    { label: "Открыть исходник…", onSelect: () => sourceImportRef.current?.click(), disabled: headerLocked },
+    { label: "Открыть G-code…", onSelect: () => nativeCommand("open"), disabled: headerLocked },
+    { label: "Сохранить исходник (Ctrl+S)", onSelect: downloadSource, disabled: headerLocked },
+    { label: "Печать или PDF… (Ctrl+P)", onSelect: requestPrint, disabled: headerLocked || !inDocument },
+    { label: editorCollapsed ? "Показать редактор" : "Скрыть редактор", onSelect: () => setEditorCollapsed((value) => !value), disabled: headerLocked || !inDocument },
+    { label: settingsCollapsed ? "Показать панель настроек" : "Скрыть панель настроек", onSelect: () => setSettingsCollapsed((value) => !value), disabled: headerLocked || !inDocument },
+    { label: "Тема: как в системе", onSelect: () => setAppearance("system") },
+    { label: "Тема: светлая", onSelect: () => setAppearance("light") },
+    { label: "Тема: тёмная", onSelect: () => setAppearance("dark") },
+    { label: "Связаться с разработчиком", onSelect: () => nativeCommand("contact") },
+  ];
   const documentActions = workspaceMode === "document" && (
     <>
       <MenuButton
@@ -889,7 +931,7 @@ export default function App({ active = true }: { active?: boolean }) {
         onClick={() => setRecordingOpen((value) => !value)}
       >
         <Icon name="pen" />
-        <span>Записать на бумаге</span>
+        <span>Записать</span>
       </button>
     </>
   );
@@ -904,13 +946,43 @@ export default function App({ active = true }: { active?: boolean }) {
         </div>
       )}
       <style>{`@page { size: ${metrics.width}px ${metrics.height}px; margin: 0; }`}</style>
+      <WelcomeScreen
+        open={welcomeOpen}
+        hasDocument={(() => {
+          const text = (sourceMode === "tex" ? texSource : markdown) || "";
+          const sample = sourceMode === "tex" ? SAMPLE_TEX : SAMPLE_MARKDOWN;
+          return text.trim().length > 0 && text !== sample;
+        })()}
+        plotterWorkspace={plotterWorkspace}
+        plotterStatus={plotterWorkspace.plotter.status}
+        onStart={() => {
+          setWelcomeOpen(false);
+          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "document" }));
+        }}
+        onOpenFile={() => {
+          setWelcomeOpen(false);
+          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "document" }));
+          sourceImportRef.current?.click();
+        }}
+        onWorkshop={() => {
+          setWelcomeOpen(false);
+          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "workshop" }));
+        }}
+        onDevice={() => {
+          setWelcomeOpen(false);
+          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "device" }));
+        }}
+      />
       <AppHeader
+        onBrandClick={() => setWelcomeOpen(true)}
         workspaceMode={workspaceMode}
         locked={headerLocked}
         plotterStatus={plotterWorkspace.plotter.status}
+        plotterWorkspace={plotterWorkspace}
         onStop={plotterWorkspace.stop}
         setToolbarHost={setToolbarHost}
         actions={documentActions}
+        menuItems={menuItems}
       />
       {active && <EmergencyStopNotice workspace={plotterWorkspace} />}
       {workspaceMode === "device" ? (
@@ -1031,6 +1103,8 @@ export default function App({ active = true }: { active?: boolean }) {
             }}
             closeSettings={() => setSettingsCollapsed(true)}
             settingsCollapsed={settingsCollapsed}
+            studio={studio}
+            setStudio={setStudio}
           />
           )}
         </div>
@@ -1054,10 +1128,11 @@ export default function App({ active = true }: { active?: boolean }) {
           }}
         >
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-            <strong>Лист и размеры</strong>
+            <strong>Предпросмотр траектории</strong>
             <button
               type="button"
               className="oh-button"
+              aria-label="Предыдущий лист"
               disabled={plotterWorkspace.activeIndex <= 0}
               onClick={() => setActiveSheetIndex(Math.max(0, plotterWorkspace.activeIndex - 1))}
             >
@@ -1067,6 +1142,7 @@ export default function App({ active = true }: { active?: boolean }) {
             <button
               type="button"
               className="oh-button"
+              aria-label="Следующий лист"
               disabled={plotterWorkspace.activeIndex >= plotterWorkspace.layouts.length - 1}
               onClick={() =>
                 setActiveSheetIndex(Math.min(plotterWorkspace.layouts.length - 1, plotterWorkspace.activeIndex + 1))
@@ -1080,7 +1156,7 @@ export default function App({ active = true }: { active?: boolean }) {
                 checked={studio.showGostDimensions}
                 onChange={(event) => setStudio({ ...studio, showGostDimensions: event.target.checked })}
               />
-              Показать размеры ГОСТ 2.307
+              Размеры ГОСТ
             </label>
             <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
               <input
@@ -1088,22 +1164,23 @@ export default function App({ active = true }: { active?: boolean }) {
                 checked={studio.showTravelMoves}
                 onChange={(event) => setStudio({ ...studio, showTravelMoves: event.target.checked })}
               />
-              Холостые переезды
+              Холостые перелёты
             </label>
-            <span style={{ opacity: 0.7 }}>
-              {`${gostGeometry.widthMm.toFixed(0)} × ${gostGeometry.heightMm.toFixed(0)} мм, клетка ${gostGeometry.cellMm} мм`}
-            </span>
-            <button type="button" className="oh-button" onClick={() => setGostOpen(false)}>
-              Закрыть
+            <button type="button" className="oh-button" aria-pressed={gostFit} onClick={() => setGostFit((value) => !value)}>
+              По размеру окна
+            </button>
+            <span style={{ flex: 1 }} />
+            <button type="button" className="oh-button is-danger-outline" onClick={() => setGostOpen(false)}>
+              Закрыть (Esc)
             </button>
           </div>
-          <SheetControls settings={studio} onChange={setStudio} />
           <TrajectoryPlayer
             geometry={gostGeometry}
             strokes={plotterWorkspace.activeLayout?.strokes || []}
             spread={settings.pageSize === "NotebookSpread"}
             showGost={studio.showGostDimensions}
             showTravel={studio.showTravelMoves}
+            fitHeight={gostFit ? Math.max(240, viewportHeight - 190) : null}
           />
         </div>
       )}

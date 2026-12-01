@@ -425,7 +425,8 @@ export async function layoutText(
 ) {
   // Свободный межстрочный шаг: любое значение от 0 мм, привязка к линиям клетки отключается.
   if (typeof config.lineStepMm === "number" && Number.isFinite(config.lineStepMm) && config.lineStepMm >= 0)
-    page = { ...page, lineHeight: config.lineStepMm, ruleStep: 0 };
+    // Не меньше 0,8 высоты шрифта: при меньшем шаге строки сливаются в кашу.
+    page = { ...page, lineHeight: Math.max(config.lineStepMm, page.fontSize * 0.8), ruleStep: 0 };
   // Раздельные буквы: никаких связок, выводных и хвостовых штрихов.
   const separate = Boolean(config.separateLetters);
   const gapWidth = Number(config.centerGapMm) > 0 ? Number(config.centerGapMm) : 0;
@@ -617,17 +618,26 @@ export async function layoutText(
   let previousLineBottom = page.top - formulaLineGap;
   const workWidth = Number(config.workAreaWidth);
   const workHeight = Number(config.workAreaHeight);
-  const maxX = Math.min(
+  // Запас справа и снизу под «живой почерк»: наклон, ширина букв и разброс строк выносят чернила за расчётный край.
+  const liveOn = Boolean(config.trueHandwriting);
+  const liveLife = liveOn ? Math.max(0, Math.min(100, Number(config.lineLife ?? 0))) / 100 : 0;
+  const liveSlantDeg = liveOn ? Math.min(35, Math.abs(Number(config.authorSlant) || 0) + liveLife * 1.6) : 0;
+  const liveWidthExtra = liveOn ? Math.max(0, Math.min(1.22, Number(config.authorWidth || 100) / 100) - 1) : 0;
+  const rightReserve = liveOn
+    ? Math.tan(liveSlantDeg * Math.PI / 180) * page.fontSize * 0.8 + page.fontSize * (0.08 + liveWidthExtra * 0.6) + liveLife * 2.6
+    : 0;
+  const pageMaxX = Math.min(
     page.pageWidth - Math.max(0, page.right),
     Number.isFinite(workWidth) && workWidth > 0 ? workWidth : Infinity,
   );
+  const maxX = Math.max(page.left + page.fontSize * 3, pageMaxX - rightReserve);
   // Центральный разрыв: пустая полоса по середине листа, текст в неё не заходит (перо переезжает с поднятым пером).
   const gapZone = gapWidth > 0 && gapWidth < page.pageWidth * 0.9
     ? { start: page.pageWidth / 2 - gapWidth / 2, end: page.pageWidth / 2 + gapWidth / 2 } : null;
   // A baseline can be inside the page while the actual handwriting extends
   // below it. Reserve space for descenders and handwriting variation before
   // deciding whether another line fits in the measured plotter area.
-  const inkDescent = page.fontSize * 0.75;
+  const inkDescent = page.fontSize * 0.75 + (liveOn ? page.fontSize * 0.1 + liveLife * 1.5 : 0);
   const maxY = Math.min(
     page.pageHeight - page.bottom,
     Number.isFinite(workHeight) && workHeight > 0 ? workHeight : Infinity,

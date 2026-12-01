@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import PlotterSettings from "./PlotterSettings";
 import PlotterDiagnostics from "./PlotterDiagnostics";
 import PenSetupPanel from "./PenSetupPanel";
+import { emitPlotterMotion } from "./motionEvents";
 import { MAX_REQUESTED_PEN_SPEED_MM_MIN } from "../../plotter/penLift";
 import "../../styles/plotter-device.css";
 
@@ -31,19 +32,35 @@ function NumberSetting({ label, value, onChange, min, max, disabled = false, onT
   </div> : <>{field}{!valid && <small role="alert">Введите число от {min} до {max}.</small>}</>;
 }
 
-const DEVICE_SECTIONS = [
-  ["device-connection", "Подключение"],
-  ["device-pen", "Перо"],
-  ["device-profile", "Профиль устройства"],
-  ["device-axes", "Оси и скорость"],
-  ["device-placement", "Положение на листе"],
-  ["device-tuning", "Подбор пера"],
-  ["device-diagnostics", "Диагностика"],
+const SUBTABS = [
+  ["control", "Управление"],
+  ["params", "Параметры"],
+  ["calibration", "Калибровка"],
 ] as const;
+type SubTab = (typeof SUBTABS)[number][0];
+function readSubTab(): SubTab {
+  try {
+    const value = sessionStorage.getItem("openhand.device-tab");
+    return value === "params" || value === "calibration" ? value : "control";
+  } catch {
+    return "control";
+  }
+}
+
+// Сервопривод EBB: сырые значения 7500–28000 показываются как 0–100 %.
+const EBB_MIN = 7500;
+const EBB_MAX = 28000;
+const rawToPercent = (raw: number) => Math.max(0, Math.min(100, Math.round(((raw - EBB_MIN) / (EBB_MAX - EBB_MIN)) * 100)));
+const percentToRaw = (percent: number) => Math.round(EBB_MIN + (Math.max(0, Math.min(100, percent)) / 100) * (EBB_MAX - EBB_MIN));
 
 export default function PlotterDevicePage({ workspace }: { workspace: any }) {
   const { config, connected, running, calibrationActive, plotter } = workspace;
   const [busy, setBusy] = useState(false);
+  const [subTab, setSubTab] = useState<SubTab>(readSubTab);
+  const chooseSubTab = (next: SubTab) => {
+    setSubTab(next);
+    try { sessionStorage.setItem("openhand.device-tab", next); } catch { /* optional */ }
+  };
   const inFlight = useRef(false);
   const stepper = ["stepper", "estepper"].includes(config.penMode);
   const alarm = plotter.machineStatus?.state === "Alarm";
@@ -58,39 +75,43 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
   const set = (key: string, value: number | string) => workspace.updateConfig(key, value);
   return <main className="device-page" aria-label="Общие настройки плоттера">
     <div className="device-layout">
-    <nav className="device-nav" aria-label="Разделы настроек плоттера">
-      {DEVICE_SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} onClick={event => {
-        event.preventDefault();
-        // Scroll only the page itself: scrollIntoView would also shift the app header.
-        const page = event.currentTarget.closest(".device-page");
-        const target = document.getElementById(id);
-        if (page && target) page.scrollTo({
-          top: page.scrollTop + target.getBoundingClientRect().top - page.getBoundingClientRect().top - 16,
-          behavior: "smooth",
-        });
-      }}>{label}</a>)}
-    </nav>
     <div className="device-content">
-    <header className="device-page-heading">
-      <div><h1>Плоттер</h1><p>Общие настройки для документа и мастерской. Изменения сохраняются автоматически.</p></div>
-    </header>
+    <div className="oh-tabs device-subtabs" role="tablist" aria-label="Разделы плоттера">
+      {SUBTABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={subTab === id} onClick={() => chooseSubTab(id)}>{label}</button>)}
+    </div>
     {workspace.error && <p className="plotter-error" role="alert">{workspace.error}</p>}
     <div className="device-configuration settings-panel">
-      <PlotterSettings workspace={workspace} penControls={<section className="device-pen-card device-card" id="device-pen" aria-labelledby="device-pen-title">
+      <PlotterSettings workspace={workspace} tab={subTab} penControls={<section className="device-pen-card device-card" id="device-pen" aria-labelledby="device-pen-title">
         <h2 id="device-pen-title">Перо</h2>
         {stepper ? <PenSetupPanel workspace={workspace} execute={execute} disabled={locked} />
           : config.penMode === "laser" ? <p className="device-hint">В режиме лазера проверка пера недоступна.</p> : <>
           <p className="device-hint">Сохраните положения сервопривода. Проверка перемещает перо в выбранное положение.</p>
-          <NumberSetting label="Перо поднято" description="Перемещение над бумагой" unit={stepper ? "мм" : undefined} value={stepper ? config.zUp : config.penUp}
+          {config.profile === "ebb" ? <>
+            <NumberSetting label="Перо поднято" description="Перемещение над бумагой" unit="%" value={rawToPercent(config.penUp)}
+              min={0} max={100} disabled={locked} onChange={(v: number) => set("penUp", percentToRaw(v))}
+              testLabel="Проверить ↑" testDisabled={!canMove}
+              onTest={(v: number) => { emitPlotterMotion({ type: "pen", down: false }); return execute(() => workspace.pen(true, percentToRaw(v))); }} />
+            <NumberSetting label="Перо опущено" description="Положение для письма" unit="%" value={rawToPercent(config.penDown)}
+              min={0} max={100} disabled={locked} onChange={(v: number) => set("penDown", percentToRaw(v))}
+              testLabel="Проверить ↓" testDisabled={!canMove}
+              onTest={(v: number) => { emitPlotterMotion({ type: "pen", down: true }); return execute(() => workspace.pen(false, percentToRaw(v))); }} />
+            <details className="device-advanced-raw">
+              <summary>Расширенные параметры сервопривода (сырые значения)</summary>
+              <NumberSetting label="Перо поднято, ед." value={config.penUp} min={0} max={32767} disabled={locked} onChange={(v: number) => set("penUp", v)} />
+              <NumberSetting label="Перо опущено, ед." value={config.penDown} min={0} max={32767} disabled={locked} onChange={(v: number) => set("penDown", v)} />
+            </details>
+          </> : <>
+            <NumberSetting label="Перо поднято" description="Перемещение над бумагой" unit={stepper ? "мм" : undefined} value={stepper ? config.zUp : config.penUp}
             min={stepper ? -50 : 0} max={stepper ? 50 : config.profile === "marlin" ? 180 : 32767}
             disabled={locked} onChange={(v: number) => set(stepper ? "zUp" : "penUp", v)}
             testLabel="Проверить ↑" testDisabled={!canMove || (stepper && (!workspace.penReferenceConfirmed || workspace.penSetupPosition === null))}
-            onTest={(v: number) => execute(() => workspace.pen(true, v))} />
-          <NumberSetting label="Перо опущено" description="Положение для письма" unit={stepper ? "мм" : undefined} value={stepper ? config.zDown : config.penDown}
+            onTest={(v: number) => { emitPlotterMotion({ type: "pen", down: false }); return execute(() => workspace.pen(true, v)); }} />
+            <NumberSetting label="Перо опущено" description="Положение для письма" unit={stepper ? "мм" : undefined} value={stepper ? config.zDown : config.penDown}
             min={stepper ? -50 : 0} max={stepper ? 50 : config.profile === "marlin" ? 180 : 32767}
             disabled={locked} onChange={(v: number) => set(stepper ? "zDown" : "penDown", v)}
             testLabel="Проверить ↓" testDisabled={!canMove || (stepper && (!workspace.penReferenceConfirmed || workspace.penSetupPosition === null))}
-            onTest={(v: number) => execute(() => workspace.pen(false, v))} />
+            onTest={(v: number) => { emitPlotterMotion({ type: "pen", down: true }); return execute(() => workspace.pen(false, v)); }} />
+          </>}
         </>}
         <div className="device-subsection device-advanced"><h3>Механизм и точная настройка</h3>
           <label className="device-number"><span>Механизм подъёма</span>
@@ -110,7 +131,10 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
           {config.penMode === "laser" && <NumberSetting label="Мощность S" value={config.laserPower} min={0} max={1000} disabled={locked} onChange={(v: number) => set("laserPower", v)} />}
         </div>
       </section>} />
-      <PlotterDiagnostics workspace={workspace} />
+      {subTab === "control" && <details className="device-card device-diagnostics-fold">
+        <summary>Диагностика и версия · журнал команд</summary>
+        <PlotterDiagnostics workspace={workspace} />
+      </details>}
     </div>
     </div>
     </div>

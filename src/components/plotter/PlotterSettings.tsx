@@ -1,5 +1,9 @@
 import { useRef, useState } from "react";
-import LiquidRange from "../controls/LiquidRange";
+import JogPad from "./JogPad";
+import PlotterVisualizer from "./PlotterVisualizer";
+import ParamHint from "./ParamHint";
+import { emitPlotterMotion } from "./motionEvents";
+import MenuButton from "../shell/MenuButton";
 import Toggle from "../settings/controls/Toggle";
 import { downloadFile } from "../../lib/files";
 import {
@@ -15,7 +19,7 @@ import VirtualPlotterPanel from './VirtualPlotterPanel';
 function Help({ children }: { children: string }) {
   return (
     <span className="plotter-help" tabIndex={0} aria-label={children}>
-      !<span role="tooltip">{children}</span>
+      ?<span role="tooltip">{children}</span>
     </span>
   );
 }
@@ -35,7 +39,7 @@ function Caption({
   );
 }
 
-export default function PlotterSettings({ workspace, penControls }: { workspace: any; penControls: React.ReactNode }) {
+export default function PlotterSettings({ workspace, penControls, tab = "control" }: { workspace: any; penControls: React.ReactNode; tab?: "control" | "params" | "calibration" }) {
   const profileInputRef = useRef(null);
   const [manualCommand, setManualCommand] = useState("");
   const { enabled, config, connected, running, plotter, calibrationActive } =
@@ -92,8 +96,9 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
     <div
       className={`integrated-plotter-settings ${enabled ? "enabled" : "disabled"}`}
     >
-      <div className="device-grid">
-        {penControls}
+      {tab === "control" && (
+        <div className="device-cols">
+          <div className="device-col">
         <section className="device-connection-card device-card" id="device-connection" aria-labelledby="device-connection-title">
           <h2 id="device-connection-title">Подключение</h2>
           <MachineMonitor workspace={workspace} compact />
@@ -188,8 +193,8 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
               </label>
             )}
             {config.connectionType === "serial" && (
-            <div className="device-subsection">
-              <h3>Расширенные параметры порта</h3>
+            <details className="device-subsection plotter-port-advanced">
+              <summary>Расширенные параметры порта</summary>
               <div className="plotter-row two">
                 <label className="field">
                   <span>Биты данных</span>
@@ -270,7 +275,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                   onChange={number("connectionTimeoutMs", 1000, 60000)}
                 />
               </label>
-            </div>
+            </details>
             )}
             {!connected ? (
               <button
@@ -298,9 +303,13 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
               <button
                 className="button settings-wide-button"
                 type="button"
-                disabled={running}
-                onClick={workspace.disconnect}
+                onClick={workspace.forceDisconnect}
               >
+                Отключить
+              </button>
+            )}
+            {plotter.status === "connecting" && (
+              <button className="button settings-wide-button" type="button" onClick={workspace.forceDisconnect}>
                 Отключить
               </button>
             )}
@@ -324,11 +333,123 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
           </fieldset>
         </section>
         {config.connectionType === "virtual" && <VirtualPlotterPanel workspace={workspace} />}
-      </div>
-            <fieldset disabled={locked}>
-        <div className="device-settings-sections">
+        <section className="device-card" aria-label="Перо">
+          <h2>Перо</h2>
+          <div className="oh-button-row">
+            <button type="button" data-plotter-motion="" className="oh-button" disabled={connected && (running || plotter.operationBusy || workspace.emergencyStopped)} onClick={() => { emitPlotterMotion({ type: "pen", down: false }); if (connected) workspace.pen(true); }}>Поднять перо</button>
+            <button type="button" data-plotter-motion="" className="oh-button" disabled={connected && (running || plotter.operationBusy || workspace.emergencyStopped)} onClick={() => { emitPlotterMotion({ type: "pen", down: true }); if (connected) workspace.pen(false); }}>Опустить перо</button>
+          </div>
+        </section>
+          </div>
+          <fieldset className="device-col" disabled={locked}>
+          <section className="device-card" id="device-placement" aria-labelledby="device-placement-title">
+            <h2 id="device-placement-title">Положение на листе</h2>
+            {config.profile === "grbl" && <p className="plotter-note">
+              {workspace.originConfirmed ? "Стрелки ограничены выбранной рабочей областью относительно начала листа." : "Пока начало листа не задано, стрелки двигают механизм на выбранный шаг без проверки границ."}
+            </p>}
+            {workspace.originConfirmed && <button className="text-button" type="button"
+              disabled={running || calibrationActive || workspace.busy || plotter.operationBusy}
+              onClick={workspace.clearSheetOrigin}>Переставить начало листа</button>}
+            <PlotterVisualizer workspace={workspace} />
+            <JogPad workspace={workspace} disabled={calibrationActive} showPen={false} />
+            <div className="plotter-actions compact-actions">
+              <button
+                className="button compact"
+                type="button"
+                disabled={!connected || running || plotter.operationBusy || workspace.busy || workspace.emergencyStopped || config.profile === "ebb"}
+                data-plotter-motion="" onClick={workspace.setOrigin}
+              >
+                Здесь начало листа
+              </button>
+              <button
+                className="button compact"
+                type="button"
+                disabled={!connected || running || plotter.operationBusy || workspace.busy || workspace.emergencyStopped || config.profile === "ebb"}
+                data-plotter-motion="" onClick={() => { emitPlotterMotion({ type: "home" }); workspace.home(); }}
+              >
+                Homing
+              </button>
+              <button
+                className="button compact"
+                type="button"
+                disabled={!connected || running || plotter.operationBusy || workspace.busy || workspace.emergencyStopped || config.profile === "ebb"}
+                onClick={workspace.returnToOrigin}
+              >
+                Вернуться к началу листа
+              </button>
+            </div>
+            <form
+              className="plotter-command-line"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (await workspace.sendManualCommand(manualCommand))
+                  setManualCommand("");
+              }}
+            >
+              <label className="field">
+                <Caption help="Одна низкоуровневая команда контроллеру. Ответ появится в едином журнале порта снизу.">
+                  Консоль G-code
+                </Caption>
+                <input
+                  type="text"
+                  maxLength={256}
+                  placeholder={config.profile === "grbl" ? "$I" : "M115"}
+                  value={manualCommand}
+                  disabled={!connected || running}
+                  onChange={(event) => setManualCommand(event.target.value)}
+                />
+              </label>
+              <button
+                className="button ghost compact"
+                type="submit"
+                disabled={!connected || running || !manualCommand.trim()}
+              >
+                Отправить
+              </button>
+            </form>
+          </section>
+          </fieldset>
+        </div>
+      )}
+      {tab === "params" && (
+        <div className="device-cols">
+          <div className="device-col">
+            {penControls}
           <section className="device-card" id="device-profile" aria-labelledby="device-profile-title">
             <h2 id="device-profile-title">Профиль устройства</h2>
+            <div className="plotter-profile-row">
+              <select
+                aria-label="Активный профиль"
+                value={workspace.activeProfile.id}
+                disabled={connected || running}
+                onChange={(event) => workspace.selectDeviceProfile(event.target.value)}
+              >
+                {workspace.profileStore.profiles.map((profile) => (
+                  <option value={profile.id} key={profile.id}>
+                    {profile.name}
+                  </option>
+                ))}
+              </select>
+              <MenuButton
+                iconOnly
+                icon="more"
+                label="Действия с профилем"
+                align="end"
+                items={[
+                  { label: "Новый", onSelect: createProfile, disabled: connected || running },
+                  { label: "Переименовать", onSelect: renameProfile, disabled: connected || running },
+                  { label: "Дублировать", onSelect: duplicateProfile, disabled: connected || running },
+                  { label: "Экспорт", onSelect: exportProfile },
+                  { label: "Импорт…", onSelect: () => profileInputRef.current?.click(), disabled: connected || running },
+                  { label: "Удалить", onSelect: deleteProfile, danger: true, disabled: connected || running || workspace.profileStore.profiles.length < 2 },
+                ]}
+              />
+            </div>
+            <div className="plotter-profile-meta">
+              {workspace.activeProfile.calibratedAt
+                ? `Калибровка сохранена: ${new Date(workspace.activeProfile.calibratedAt).toLocaleString("ru-RU")}`
+                : "Калибровка ещё не завершена"}
+            </div>
             <label className="field">
               <Caption help="Готовые локальные параметры, восстановленные из KDraw. Применение заменит механику и координаты активного профиля.">
                 Совместимость
@@ -352,82 +473,6 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>Активный профиль</span>
-              <select
-                value={workspace.activeProfile.id}
-                disabled={connected || running}
-                onChange={(event) =>
-                  workspace.selectDeviceProfile(event.target.value)
-                }
-              >
-                {workspace.profileStore.profiles.map((profile) => (
-                  <option value={profile.id} key={profile.id}>
-                    {profile.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="plotter-profile-meta">
-              {workspace.activeProfile.calibratedAt
-                ? `Калибровка сохранена: ${new Date(workspace.activeProfile.calibratedAt).toLocaleString("ru-RU")}`
-                : "Калибровка ещё не завершена"}
-            </div>
-            <div className="plotter-profile-actions">
-              <button
-                className="text-button"
-                type="button"
-                disabled={connected || running}
-                onClick={createProfile}
-              >
-                Новый
-              </button>
-              <button
-                className="text-button"
-                type="button"
-                disabled={connected || running}
-                onClick={renameProfile}
-              >
-                Переименовать
-              </button>
-              <button
-                className="text-button"
-                type="button"
-                disabled={connected || running}
-                onClick={duplicateProfile}
-              >
-                Дублировать
-              </button>
-              <button
-                className="text-button danger-text"
-                type="button"
-                disabled={
-                  connected ||
-                  running ||
-                  workspace.profileStore.profiles.length < 2
-                }
-                onClick={deleteProfile}
-              >
-                Удалить
-              </button>
-            </div>
-            <div className="plotter-row two">
-              <button
-                className="button ghost compact"
-                type="button"
-                onClick={exportProfile}
-              >
-                Экспорт
-              </button>
-              <button
-                className="button ghost compact"
-                type="button"
-                disabled={connected || running}
-                onClick={() => profileInputRef.current?.click()}
-              >
-                Импорт
-              </button>
-            </div>
             <input
               ref={profileInputRef}
               type="file"
@@ -435,18 +480,9 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
               hidden
               onChange={importProfile}
             />
-            <button
-              className="button primary settings-wide-button"
-              type="button"
-              disabled={!enabled || running || workspace.emergencyStopped}
-              onClick={workspace.startCalibration}
-            >
-              Калибровать
-            </button>
           </section>
-
-
-
+          </div>
+          <fieldset className="device-col" disabled={locked}>
           <section className="device-card" id="device-axes" aria-labelledby="device-axes-title">
             <h2 id="device-axes-title">Оси, рабочая область и скорость</h2>
             <div className="plotter-row two">
@@ -462,6 +498,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                   onChange={number("feedRate", 1, 10000)}
                 />
               </label>
+              <ParamHint kind="speed">
               <label className="field">
                 <Caption help="Скорость движения с поднятым пером. Слишком большое значение может привести к удару о раму.">
                   Холостой ход
@@ -474,6 +511,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                   onChange={number("jogSpeed", 1, 10000)}
                 />
               </label>
+              </ParamHint>
             </div>
             <label className="field">
               <Caption help="Физический угол рабочей области, где вы устанавливаете ноль листа. Выбор угла не меняет направления ручных стрелок.">
@@ -492,6 +530,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                 <option value="right-bottom">Справа снизу</option>
               </select>
             </label>
+            <ParamHint kind="axes">
             <Toggle
               checked={Boolean(config.swapAxes)}
               onChange={(value) => workspace.updateConfig("swapAxes", value)}
@@ -499,6 +538,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
             >
               <small>Используйте, если движение X физически идёт по высоте.</small>
             </Toggle>
+            </ParamHint>
             <div className="plotter-row two">
               <Toggle
                 checked={Boolean(config.invertX)}
@@ -670,125 +710,30 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
               </label>
             </div>
           </section>
-
-          <section className="device-card" id="device-placement" aria-labelledby="device-placement-title">
-            <h2 id="device-placement-title">Положение на листе</h2>
-            {config.profile === "grbl" && <p className="plotter-note">
-              {workspace.originConfirmed ? "Стрелки ограничены выбранной рабочей областью относительно начала листа." : "Пока начало листа не задано, стрелки двигают механизм на выбранный шаг без проверки границ."}
-            </p>}
-            {workspace.originConfirmed && <button className="text-button" type="button"
-              disabled={running || calibrationActive || workspace.busy || plotter.operationBusy}
-              onClick={workspace.clearSheetOrigin}>Переставить начало листа</button>}
-            <div className="jog-control">
-              <button
-                type="button"
-                data-plotter-motion="" aria-label="Переместить каретку вверх"
-                disabled={!connected || running || plotter.operationBusy || workspace.emergencyStopped}
-                onClick={() => workspace.jog(0, -config.jogDistance)}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                data-plotter-motion="" aria-label="Переместить каретку влево"
-                disabled={!connected || running || plotter.operationBusy || workspace.emergencyStopped}
-                onClick={() => workspace.jog(-config.jogDistance, 0)}
-              >
-                ←
-              </button>
-              <span>{config.jogDistance} мм</span>
-              <button
-                type="button"
-                data-plotter-motion="" aria-label="Переместить каретку вправо"
-                disabled={!connected || running || plotter.operationBusy || workspace.emergencyStopped}
-                onClick={() => workspace.jog(config.jogDistance, 0)}
-              >
-                →
-              </button>
-              <button
-                type="button"
-                data-plotter-motion="" aria-label="Переместить каретку вниз"
-                disabled={!connected || running || plotter.operationBusy || workspace.emergencyStopped}
-                onClick={() => workspace.jog(0, config.jogDistance)}
-              >
-                ↓
-              </button>
+          </fieldset>
+        </div>
+      )}
+      {tab === "calibration" && (
+        <fieldset className="device-cols device-cols-single" disabled={locked}>
+          <section className="device-card" id="device-calibration" aria-labelledby="device-calibration-title">
+            <h2 id="device-calibration-title">Калибровка устройства</h2>
+            <div className="plotter-profile-meta">
+              {workspace.activeProfile.calibratedAt
+                ? `Калибровка сохранена: ${new Date(workspace.activeProfile.calibratedAt).toLocaleString("ru-RU")}`
+                : "Калибровка ещё не завершена"}
             </div>
-            <label className="range-control">
-              <span className="control-heading">
-                <Caption help="Для первого теста выберите 0,1–1 мм, чтобы не ударить каретку о край.">
-                  Шаг ручного движения
-                </Caption>
-                <output>{config.jogDistance} мм</output>
-              </span>
-              <LiquidRange
-                min="0.1"
-                max="50"
-                step="0.1"
-                value={config.jogDistance}
-                aria-label="Шаг ручного движения"
-                onChange={number("jogDistance", 0.1, 50)}
-              />
-            </label>
-            <div className="plotter-actions compact-actions">
-              <button
-                className="button compact"
-                type="button"
-                disabled={!connected || running || plotter.operationBusy || workspace.busy || workspace.emergencyStopped || config.profile === "ebb"}
-                data-plotter-motion="" onClick={workspace.setOrigin}
-              >
-                Здесь начало листа
-              </button>
-              <button
-                className="button compact"
-                type="button"
-                disabled={!connected || running || plotter.operationBusy || workspace.busy || workspace.emergencyStopped || config.profile === "ebb"}
-                data-plotter-motion="" onClick={workspace.home}
-              >
-                Homing
-              </button>
-              <button
-                className="button compact"
-                type="button"
-                disabled={!connected || running || plotter.operationBusy || workspace.busy || workspace.emergencyStopped || config.profile === "ebb"}
-                onClick={workspace.returnToOrigin}
-              >
-                Вернуться к началу листа
-              </button>
-            </div>
-            <form
-              className="plotter-command-line"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (await workspace.sendManualCommand(manualCommand))
-                  setManualCommand("");
-              }}
+            <button
+              className="button primary settings-wide-button"
+              type="button"
+              disabled={!enabled || running || workspace.emergencyStopped}
+              onClick={workspace.startCalibration}
             >
-              <label className="field">
-                <Caption help="Одна низкоуровневая команда контроллеру. Ответ появится в едином журнале порта снизу.">
-                  Консоль G-code
-                </Caption>
-                <input
-                  type="text"
-                  maxLength={256}
-                  placeholder={config.profile === "grbl" ? "$I" : "M115"}
-                  value={manualCommand}
-                  disabled={!connected || running}
-                  onChange={(event) => setManualCommand(event.target.value)}
-                />
-              </label>
-              <button
-                className="button ghost compact"
-                type="submit"
-                disabled={!connected || running || !manualCommand.trim()}
-              >
-                Отправить
-              </button>
-            </form>
+              Калибровать
+            </button>
           </section>
           <PenCalibrationSheet workspace={workspace} />
-        </div>
-      </fieldset>
+        </fieldset>
+      )}
       {calibrationActive && <PlotterCalibrationWizard workspace={workspace} />}
     </div>
   );
