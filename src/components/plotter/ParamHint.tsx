@@ -179,6 +179,7 @@ const POP_HEIGHT = 120;
 export default function ParamHint({ kind, children }: { kind: HintKind; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>({});
+  const [open, setOpen] = useState(false);
   const place = () => {
     const el = ref.current;
     if (!el) return;
@@ -192,9 +193,21 @@ export default function ParamHint({ kind, children }: { kind: HintKind; children
     setStyle({ left, top, width: POP_WIDTH });
   };
   return (
-    <div className="param-hint" ref={ref} onMouseEnter={place} onFocus={place}>
+    <div
+      className="param-hint"
+      ref={ref}
+      // Схема живёт, пока курсор над настройкой: после ухода курсора она исчезает, даже если фокус остался на ползунке.
+      // С клавиатуры (Tab) схема показывается по :focus-visible.
+      onMouseEnter={() => { place(); setOpen(true); }}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={(event) => {
+        if (event.target instanceof Element && event.target.matches(":focus-visible")) { place(); setOpen(true); }
+      }}
+      onBlur={() => setOpen(false)}
+      onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+    >
       {children}
-      <div className="param-hint-pop" role="tooltip" style={style}>
+      <div className={`param-hint-pop${open ? " is-open" : ""}`} role="tooltip" style={style} aria-hidden={!open}>
         <svg viewBox="0 0 120 60" aria-hidden="true"><Scheme kind={kind} /></svg>
         <span>{TEXT[kind]}</span>
       </div>

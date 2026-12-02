@@ -1,3 +1,4 @@
+import { installShellScrollGuard } from "./lib/scrollWithin";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
@@ -67,6 +68,8 @@ window.__openhandReceiveFile = (payload) => {
     new CustomEvent("openhand:open-file", { detail: payload }),
   );
 };
+
+installShellScrollGuard();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

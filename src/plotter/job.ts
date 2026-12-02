@@ -1,4 +1,4 @@
-import { createSpreadSurface, DEFAULT_SPREAD_HEIGHT, normalizeSpreadHeight } from "./spreadHeight";
+import { createServoSurface, createSpreadSurface, DEFAULT_SPREAD_HEIGHT, normalizeSpreadHeight } from "./spreadHeight";
 import { DEFAULT_WRITING_CONFIG } from "../handwriting/defaults";
 import { coordinateFrameCommands } from "./coordinateFrame";
 import { HEADING_SCALES } from "../handwriting/headings";
@@ -1983,6 +1983,11 @@ function penCommand(up, config) {
 }
 
 // Перо шагового типа в заданной координате Z/E (карта высот разворота).
+// Сервопривод в заданном положении (GRBL M3 / Marlin M280): прижим по карте разворота.
+function penServoCommand(config, value: number) {
+  return config.profile === "marlin" ? `M280P0S${Math.round(value)}` : `M3S${Math.round(value)}`;
+}
+
 function penZCommand(config, position: number) {
   if (config.profile === "marlin")
     return `G1G90${config.penMode === "estepper" ? "E" : "Z"}${number(position)}F${config.zSpeed}`;
@@ -2319,6 +2324,14 @@ export function compilePlotJob(strokes, config) {
     baseUpSign,
     Math.abs(automaticPenUpPosition(config) - config.zDown),
   );
+  const servo = createServoSurface(config, (point) => transformPointForMachine(point, config));
+  const addPenServo = (up: boolean, value: number) => {
+    commands.push(penServoCommand(config, value));
+    const delay = penDelay(up, config);
+    if (delay > 0)
+      commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
+  };
+  const servoStep = servo ? Math.max(1, Math.abs(Number(config.penUp) - Number(config.penDown)) * 0.03) : 0;
   const surfaceOffset = (point: PlotPoint) => (surface ? surface.offsetAt(point) : 0);
   const addPenZ = (up: boolean, position: number) => {
     commands.push(penZCommand(config, position));
@@ -2414,10 +2427,12 @@ export function compilePlotJob(strokes, config) {
       softTouchTime += softTouchSeconds(config, rampLength, rampFeed);
       current = start;
     } else if (surface) addPenZ(false, Number(surface.downZ(start).toFixed(2)));
+    else if (servo) addPenServo(false, servo.downValue(start));
     else addPen(false);
     const drawStart = commands.length;
     penChanges += 1;
     let height = heights?.[0];
+    let servoValue = servo ? servo.downValue(start) : 0;
     for (let k = 1; k < stroke.length; k++) {
       const point = stroke[k]!;
       const drawn = Math.hypot(point.x - current.x, point.y - current.y);
@@ -2433,6 +2448,14 @@ export function compilePlotJob(strokes, config) {
         const next = heights?.[k];
         const lift = next !== undefined && next !== height ? `${axis}${number(next)}` : "";
         if (next !== undefined) height = next;
+        if (servo) {
+          // Прижим плавно следует за высотой бумаги: команда привода только при заметном изменении.
+          const value = servo.downValue(point);
+          if (Math.abs(value - servoValue) >= servoStep) {
+            commands.push(penServoCommand(config, value));
+            servoValue = value;
+          }
+        }
         commands.push(
           `G1X${number(point.x)}Y${number(point.y)}${lift}F${feedRate}`,
         );
@@ -2457,6 +2480,7 @@ export function compilePlotJob(strokes, config) {
       const delay = penDelay(true, config);
       if (delay > 0) commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
     } else if (surface) addPenZ(true, surface.travelZ(stroke.at(-1)!, followingStart));
+    else if (servo) addPenServo(true, servo.travelValue(stroke.at(-1)!, followingStart));
     else addPen(true);
     penChanges += 1;
     penLifts += 1;

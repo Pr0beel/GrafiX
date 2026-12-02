@@ -38,6 +38,8 @@ export default function PlotterStatusButton({ workspace, status, locked, placeme
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (popRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      // Списки внутри окна (например, выбор COM-порта) рисуются поверх страницы: клик по ним не закрывает окно.
+      if (target instanceof Element && target.closest(".oh-select-menu")) return;
       setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };

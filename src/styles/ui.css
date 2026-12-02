@@ -1014,3 +1014,147 @@
   :root:root .spread-cube-body,
   :root:root .spread-cube.is-active .spread-cube-body { animation: none; }
 }
+
+/* ---- Схема-подсказка: показывается только пока курсор над настройкой -------- */
+:root:root .param-hint:hover > .param-hint-pop:not(.is-open),
+:root:root .param-hint:focus-within > .param-hint-pop:not(.is-open) {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: none;
+}
+:root:root .param-hint > .param-hint-pop.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* ---- Раскрывающиеся блоки: стрелка вниз показывает, что их можно открыть ---- */
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary::-webkit-details-marker {
+  display: none;
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  background-color: var(--text-secondary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.18s var(--ease);
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log)[open] > summary::after {
+  transform: rotate(180deg);
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary:hover::after {
+  background-color: var(--text-primary);
+}
+
+/* ---- Вкладки: подписи строго по центру ячеек --------------------------------- */
+:root:root .oh-segmented > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+:root:root .oh-segmented.settings-tabs > button,
+:root:root .oh-segmented.device-subtabs > button {
+  width: 100%;
+  min-width: 0;
+  padding: 0 18px;
+  height: 34px;
+  line-height: 1;
+}
+
+/* ---- Нижняя часть редактора: формат сверху, действия под ним ------------------ */
+:root:root .oh-shell .editor-footer.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 8px 12px 10px;
+  overflow: visible;
+}
+:root:root .oh-shell .editor-footer.is-stacked > * {
+  flex: 0 0 auto;
+  white-space: normal;
+}
+:root:root .editor-footer-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+:root:root .editor-footer-row .editor-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+:root:root .editor-footer-actions {
+  gap: 2px 4px;
+}
+:root:root .editor-footer-actions > .oh-button,
+:root:root .editor-footer-actions .oh-menu > .oh-icon-button {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+:root:root .editor-footer-actions > .oh-button:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+/* ---- Тетрадь-разворот: обложка, стопка листов, верхние страницы ---------------- */
+:root:root .spread-cover {
+  fill: #3a4256;
+  stroke: #232938;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+:root:root .spread-layer {
+  fill: #f4f0e3;
+  stroke: #cdc5ad;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+:root:root .spread-layer.is-alt {
+  fill: #e9e3d0;
+}
+:root:root .spread-page {
+  animation: none;
+  stroke: #9a9276;
+  stroke-width: 1;
+}
+:root:root .spread-page-left { fill: #f6f2e6; }
+:root:root .spread-page-right { fill: #faf6ea; }
+:root:root .spread-margin {
+  fill: none;
+  stroke: #d97a7a;
+  stroke-width: 1.2;
+  opacity: 0.85;
+}
+:root:root .spread-stitches {
+  fill: none;
+  stroke: #8a8f9a;
+  stroke-width: 1;
+  stroke-dasharray: 5 6;
+  opacity: 0.7;
+}
+:root:root .spread-label {
+  fill: var(--text-secondary);
+  font-size: 11px;
+}

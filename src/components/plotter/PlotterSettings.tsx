@@ -18,6 +18,7 @@ import SpreadHeightCalibration from "./SpreadHeightCalibration";
 import VirtualPlotterPanel from './VirtualPlotterPanel';
 import { Select } from "../../components/ui/Select";
 import PortPicker from "./PortPicker";
+import { scrollWithin } from "../../lib/scrollWithin";
 import { isNativeShell } from "../../hooks/useSerialPorts";
 
 function Help({ children }: { children: string }) {
@@ -441,7 +442,7 @@ export default function PlotterSettings({ workspace, penControls, tab = "control
                 href={`#${id}`}
                 onClick={(event) => {
                   event.preventDefault();
-                  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  scrollWithin(document.getElementById(id));
                 }}
               >
                 {label}

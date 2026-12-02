@@ -492,95 +492,97 @@ export default function EditorPanel({
           aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
         />
       </div>
-      <footer className="oh-statusbar editor-footer">
-        <div
-          className="oh-segmented"
-          role="tablist"
-          aria-label="Формат исходника"
-        >
+      <footer className="oh-statusbar editor-footer is-stacked">
+        <div className="editor-footer-row">
+          <div
+            className="oh-segmented"
+            role="tablist"
+            aria-label="Формат исходника"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceMode === "markdown"}
+              onClick={() => setSourceMode("markdown")}
+            >
+              Markdown
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceMode === "tex"}
+              onClick={() => setSourceMode("tex")}
+            >
+              LaTeX
+            </button>
+          </div>
+          <span className="editor-count">
+            {plural(wordCount, "слово", "слова", "слов")} ·{" "}
+            {plural(characterCount, "символ", "символа", "символов")}
+          </span>
+        </div>
+        <div className="editor-footer-row editor-footer-actions" role="toolbar" aria-label="Действия с файлом">
           <button
             type="button"
-            role="tab"
-            aria-selected={sourceMode === "markdown"}
-            onClick={() => setSourceMode("markdown")}
+            className="oh-button is-quiet"
+            onClick={openSource}
+            title="Открыть файл"
           >
-            Markdown
+            <Icon name="folder-open" />
+            <span>Открыть файл</span>
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={sourceMode === "tex"}
-            onClick={() => setSourceMode("tex")}
+            className="oh-button is-quiet"
+            onClick={downloadSource}
+            title="Сохранить файл · ⌘S"
           >
-            LaTeX
+            <Icon name="download" />
+            <span>Сохранить</span>
+          </button>
+          {sourceMode === "markdown" && (
+            <MenuButton
+              label="Вставить изображение, таблицу или чертёж"
+              icon="plus"
+              iconOnly
+              align="start"
+              items={[
+                { label: "Таблицу XLSX, CSV или TSV", onSelect: () => tableInputRef.current?.click() },
+                { label: "Изображение на лист (JPG, PNG, WebP)…", onSelect: () => imageInputRef.current?.click() },
+                { label: "Чертёж DXF", onSelect: () => dxfInputRef.current?.click() },
+                { label: "Изображение SVG", onSelect: () => svgInputRef.current?.click() },
+              ]}
+            />
+          )}
+          <button
+            type="button"
+            className="oh-button is-quiet"
+            onClick={() => setExpanded(true)}
+            title="Открыть большой редактор"
+          >
+            <Icon name="window-expand" />
+            <span>Большой редактор</span>
+          </button>
+          <button
+            type="button"
+            className="oh-button is-quiet"
+            onClick={() => {
+              setExpanded(true);
+              setHelpOpen(true);
+            }}
+          >
+            <Icon name="help" />
+            <span>Синтаксис</span>
+          </button>
+          <button
+            type="button"
+            className="oh-button is-quiet editor-preview-button"
+            onClick={showPreview}
+            aria-label="Перейти к предпросмотру листа"
+          >
+            К листу
           </button>
         </div>
-
-        <span>
-          {plural(wordCount, "слово", "слова", "слов")} ·{" "}
-          {plural(characterCount, "символ", "символа", "символов")}
-        </span>
-        <span className="oh-spacer" />
-        <button
-          type="button"
-          className="oh-icon-button"
-          onClick={openSource}
-          aria-label="Открыть файл"
-          title="Открыть файл"
-        >
-          <Icon name="folder-open" />
-        </button>
-        <button
-          type="button"
-          className="oh-icon-button"
-          onClick={downloadSource}
-          aria-label="Сохранить файл"
-          title="Сохранить файл · ⌘S"
-        >
-          <Icon name="download" />
-        </button>
-        {sourceMode === "markdown" && (
-          <MenuButton
-            label="Вставить изображение, таблицу или чертёж"
-            icon="plus"
-            iconOnly
-            align="end"
-            items={[
-              { label: "Таблицу XLSX, CSV или TSV", onSelect: () => tableInputRef.current?.click() },
-              { label: "Изображение на лист (JPG, PNG, WebP)…", onSelect: () => imageInputRef.current?.click() },
-              { label: "Чертёж DXF", onSelect: () => dxfInputRef.current?.click() },
-              { label: "Изображение SVG", onSelect: () => svgInputRef.current?.click() },
-            ]}
-          />
-        )}
-        <button
-          type="button"
-          className="oh-icon-button"
-          onClick={() => setExpanded(true)}
-          aria-label="Открыть большой редактор"
-          title="Открыть большой редактор"
-        >
-          <Icon name="window-expand" />
-        </button>
-        <button
-          type="button"
-          className="oh-button is-quiet editor-preview-button"
-          onClick={showPreview}
-          aria-label="Перейти к предпросмотру листа"
-        >
-          К листу
-        </button>
-        <button
-          type="button"
-          className="oh-link-button"
-          onClick={() => {
-            setExpanded(true);
-            setHelpOpen(true);
-          }}
-        >
-          <Icon name="help" />
-          Синтаксис
-        </button>
       </footer>
       {expanded &&
         createPortal(

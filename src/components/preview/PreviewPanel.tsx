@@ -120,7 +120,15 @@ export default function PreviewPanel({
   const goToSheet = (index: number) => {
     const target = Math.max(0, Math.min(sheetCount - 1, index));
     const shell = previewRef.current?.querySelector(`[data-sheet-index="${target}"]`) as HTMLElement | null;
-    shell?.scrollIntoView({ behavior: "smooth", block: "start", inline: "center" });
+    const viewport = previewRef.current as HTMLElement | null;
+    if (viewport && shell) {
+      // Прокручиваем только область листов: scrollIntoView сдвигал бы и внешние контейнеры.
+      viewport.scrollTo({
+        top: Math.max(0, shell.offsetTop - 40),
+        left: Math.max(0, shell.offsetLeft - Math.max(24, (viewport.clientWidth - shell.offsetWidth) / 2)),
+        behavior: "smooth",
+      });
+    }
     onActiveSheetChange(target);
   };
 

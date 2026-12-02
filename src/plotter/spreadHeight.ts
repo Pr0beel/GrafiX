@@ -14,6 +14,11 @@ export interface SpreadHeightConfig {
   mode: SpreadHeightMode;
   /** Высоты шести точек, мм: слева сверху, слева снизу, корешок сверху, корешок снизу, справа сверху, справа снизу. */
   heights: number[];
+  /**
+   * Для сервопривода: прижим в каждой точке, % хода от «опущено» (0) до «поднято» (100).
+   * Перо останавливается на этой доле хода: на высокой странице — выше, чтобы не продавить бумагу.
+   */
+  press: number[];
   /** Дополнительный запас подъёма над самой высокой частью, мм. */
   highMargin: number;
   /** Подъём над самой низкой частью, % от обычного. */
@@ -47,6 +52,7 @@ export const DEFAULT_SPREAD_HEIGHT: SpreadHeightConfig = {
   enabled: false,
   mode: "smooth",
   heights: [0, 0, 0, 0, 0, 0],
+  press: [0, 0, 0, 0, 0, 0],
   highMargin: 0.6,
   lowLiftPercent: 60,
 };
@@ -64,10 +70,14 @@ export function normalizeSpreadHeight(value: unknown): SpreadHeightConfig {
     mode: incoming.mode === "pages" ? "pages" : "smooth",
     heights: SPREAD_POINTS.map((point) =>
       Math.round(finite(heights[point.index], 0, -SPREAD_HEIGHT_LIMIT_MM, SPREAD_HEIGHT_LIMIT_MM) * 100) / 100),
+    press: SPREAD_POINTS.map((point) =>
+      Math.round(finite((incoming.press ?? [])[point.index], 0, 0, 100))),
     highMargin: finite(incoming.highMargin, DEFAULT_SPREAD_HEIGHT.highMargin, 0, 3),
     lowLiftPercent: Math.round(finite(incoming.lowLiftPercent, DEFAULT_SPREAD_HEIGHT.lowLiftPercent, 30, 100)),
   };
 }
+
+export const SPREAD_PRESS_LIMIT_PERCENT = 100;
 
 const COLUMNS = [SPREAD_POINTS[0]!.u, SPREAD_POINTS[2]!.u, SPREAD_POINTS[4]!.u];
 const ROWS = [SPREAD_POINTS[0]!.v, SPREAD_POINTS[1]!.v];
@@ -83,8 +93,8 @@ function columnHeight(heights: number[], column: 0 | 1 | 2, v: number) {
 }
 
 /** Высота бумаги, мм, в точке разворота с долями (u, v) от ширины и высоты листа. */
-export function spreadHeightAt(config: SpreadHeightConfig, u: number, v: number): number {
-  const h = config.heights;
+export function spreadHeightAt(config: SpreadHeightConfig, u: number, v: number, values: number[] = config.heights): number {
+  const h = values;
   if (config.mode === "pages") {
     // Каждая страница — своя высота (по двум её точкам); у самого корешка плавный переход.
     const edge = 0.05;
@@ -188,5 +198,66 @@ export function createSpreadSurface(
       return round(zDown + upDirection * (top + lift));
     },
     safeZ: () => round(zDown + upDirection * (highest + clearance + normalized.highMargin)),
+  };
+}
+
+export interface ServoSurface {
+  /** Положение сервопривода «опущено» для штриха, начинающегося в этой точке (в единицах привода). */
+  downValue(point: Point): number;
+  /** Положение «поднято» для переезда из A в B: над самым высоким местом пути, на низкой странице короче. */
+  travelValue(from: Point, to: Point | null): number;
+}
+
+/**
+ * Карта прижима для сервопривода: пишущее положение в каждой точке лежит между «опущено» и «поднято».
+ * Null, если карта выключена, перо не сервопривод (GRBL M3 / Marlin M280) или прижим везде нулевой.
+ */
+export function createServoSurface(config: any, transform: (point: Point) => Point): ServoSurface | null {
+  const map: SpreadHeightConfig | undefined = config.spreadHeight;
+  if (!map || map.enabled !== true) return null;
+  if (config.penMode !== "servo" || !["grbl", "marlin"].includes(config.profile)) return null;
+  const width = Number(config.workAreaWidth);
+  const height = Number(config.workAreaHeight);
+  const down = Number(config.penDown);
+  const up = Number(config.penUp);
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(down) || !Number.isFinite(up) || down === up) return null;
+  const normalized = normalizeSpreadHeight(map);
+  if (normalized.press.every((value) => value === 0)) return null;
+
+  const origin = transform({ x: 0, y: 0 });
+  const ex = transform({ x: 1, y: 0 });
+  const ey = transform({ x: 0, y: 1 });
+  const a = ex.x - origin.x, b = ey.x - origin.x, c = ex.y - origin.y, d = ey.y - origin.y;
+  const det = a * d - b * c;
+  if (Math.abs(det) < 1e-9) return null;
+  const pageOffsetX = Number(config.pageOffsetX) || 0;
+  const pressAt = (point: Point) => {
+    const px = point.x - origin.x, py = point.y - origin.y;
+    const sheetX = (d * px - b * py) / det + pageOffsetX;
+    const sheetY = (-c * px + a * py) / det;
+    return Math.min(100, Math.max(0, spreadHeightAt(normalized, sheetX / width, sheetY / height, normalized.press)));
+  };
+  const lowest = Math.min(...normalized.press);
+  const highest = Math.max(...normalized.press);
+  const range = highest - lowest;
+  const lowFactor = normalized.lowLiftPercent / 100;
+  const toValue = (percent: number) => Math.round(down + (up - down) * (percent / 100));
+
+  return {
+    downValue: (point) => toValue(pressAt(point)),
+    travelValue: (from, to) => {
+      const target = to ?? from;
+      const length = Math.hypot(target.x - from.x, target.y - from.y);
+      const steps = Math.max(1, Math.min(32, Math.ceil(length / 8)));
+      let top = 0;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        top = Math.max(top, pressAt({ x: from.x + (target.x - from.x) * t, y: from.y + (target.y - from.y) * t }));
+      }
+      const zone = range > 3 ? Math.min(1, Math.max(0, (top - lowest) / range)) : 1;
+      // Над самой высокой частью поднимаем полностью, над низкой — только на часть хода: короче и быстрее.
+      const lift = top + (100 - top) * (lowFactor + (1 - lowFactor) * zone);
+      return toValue(Math.min(100, lift));
+    },
   };
 }
