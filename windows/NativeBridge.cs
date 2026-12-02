@@ -361,9 +361,20 @@ internal sealed class NativeBridge : IDisposable
                     Resolve(id, new { delivered = true });
                     break;
                 }
+                case "listPorts":
+                {
+                    var available = SerialConnection.AvailablePorts();
+                    Resolve(id, new
+                    {
+                        ports = available.Select(item => new { path = item.Path, name = item.Name }).ToArray(),
+                        selected = _selectedPortPath ?? ""
+                    });
+                    break;
+                }
                 case "requestPort":
                 {
-                    var port = ChoosePort();
+                    // Порт выбирается в интерфейсе приложения; системное окно выбора не используется.
+                    var port = ResolvePort(GetOptionalString(payload, "path", ""));
                     _selectedPortPath = port.Path;
                     Resolve(id, new { path = port.Path, name = port.Name });
                     break;
@@ -495,7 +506,7 @@ internal sealed class NativeBridge : IDisposable
         }
     }
 
-    private SerialPortDescriptor ChoosePort()
+    private SerialPortDescriptor ResolvePort(string requestedPath)
     {
         var ports = SerialConnection.AvailablePorts();
         if (ports.Count == 0)
@@ -503,14 +514,13 @@ internal sealed class NativeBridge : IDisposable
             throw new InvalidOperationException(
                 "Последовательные порты не найдены. Подключите устройство и повторите попытку.");
         }
-
-        using var picker = new PortPickerDialog(ports, _selectedPortPath);
-        if (picker.ShowDialog(_owner) != DialogResult.OK ||
-            picker.SelectedPort is null)
+        if (string.IsNullOrWhiteSpace(requestedPath))
         {
-            throw new OperationCanceledException();
+            throw new InvalidOperationException("Выберите COM-порт в списке подключения.");
         }
-        return picker.SelectedPort;
+        var match = ports.FirstOrDefault(item => string.Equals(item.Path, requestedPath, StringComparison.OrdinalIgnoreCase));
+        return match ?? throw new InvalidOperationException(
+            $"Порт {requestedPath} сейчас недоступен. Обновите список портов и выберите устройство снова.");
     }
 
     private async Task SaveFileAsync(JsonElement payload)

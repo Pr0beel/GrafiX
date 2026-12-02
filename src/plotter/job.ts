@@ -1,3 +1,4 @@
+import { createSpreadSurface, DEFAULT_SPREAD_HEIGHT, normalizeSpreadHeight } from "./spreadHeight";
 import { DEFAULT_WRITING_CONFIG } from "../handwriting/defaults";
 import { coordinateFrameCommands } from "./coordinateFrame";
 import { HEADING_SCALES } from "../handwriting/headings";
@@ -49,6 +50,8 @@ export const DEFAULT_PLOTTER_CONFIG = {
   connectionType: "serial",
   networkHost: "",
   networkPort: 0,
+  serialPortPath: "",
+  spreadHeight: DEFAULT_SPREAD_HEIGHT,
   baudRate: 115200,
   dataBits: 8,
   stopBits: 1,
@@ -1979,6 +1982,13 @@ function penCommand(up, config) {
   return `M3S${Math.round(up ? config.penUp : config.penDown)}`;
 }
 
+// Перо шагового типа в заданной координате Z/E (карта высот разворота).
+function penZCommand(config, position: number) {
+  if (config.profile === "marlin")
+    return `G1G90${config.penMode === "estepper" ? "E" : "Z"}${number(position)}F${config.zSpeed}`;
+  return `G1G90G94Z${number(position)}F${automaticPenSpeed(config)}`;
+}
+
 // The ball needs a moment of slow travel to start rolling: at full speed the
 // first millimetre of a stroke skips or leaves a blot.
 const LEAD_IN_MM = 0.8;
@@ -2301,6 +2311,25 @@ export function compilePlotJob(strokes, config) {
     if (config.profile !== "ebb" && delay > 0)
       commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
   };
+  // Карта высот открытой тетради: у каждой точки листа своя высота бумаги.
+  const baseUpSign = Math.sign(automaticPenUpPosition(config) - config.zDown) || (config.zUpDirection === 1 ? 1 : -1);
+  const surface = createSpreadSurface(
+    config,
+    (point) => transformPointForMachine(point, config),
+    baseUpSign,
+    Math.abs(automaticPenUpPosition(config) - config.zDown),
+  );
+  const surfaceOffset = (point: PlotPoint) => (surface ? surface.offsetAt(point) : 0);
+  const addPenZ = (up: boolean, position: number) => {
+    commands.push(penZCommand(config, position));
+    const delay = penDelay(up, config);
+    if (delay > 0)
+      commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
+  };
+  const liftSafely = () => {
+    if (surface) addPenZ(true, surface.safeZ());
+    else addPen(true);
+  };
   let current = { x: 0, y: 0 };
   const residue = { x: 0, y: 0 };
   let distance = 0;
@@ -2311,7 +2340,7 @@ export function compilePlotJob(strokes, config) {
   let penLifts = 0;
 
   if (config.profile !== "ebb") commands.push(...coordinateFrameCommands(config));
-  addPen(true);
+  liftSafely();
   penChanges += 1;
 
   const startCommands = parseCustomGcode(config.customStartGcode);
@@ -2320,7 +2349,7 @@ export function compilePlotJob(strokes, config) {
     // User macros must not leak units, relative mode or a lowered pen into
     // the generated document trajectory.
     commands.push(...coordinateFrameCommands(config));
-    addPen(true);
+    liftSafely();
     penChanges += 1;
     penLifts += 1;
   }
@@ -2346,9 +2375,10 @@ export function compilePlotJob(strokes, config) {
     return origin;
   };
   let softTouchTime = 0;
-  for (const path of penPaths) {
+  for (const [pathIndex, path] of penPaths.entries()) {
     if (path.points.length < 2) continue;
     if (config.penLeadIn !== false) insertLeadInPoint(path);
+    const followingStart = penPaths[pathIndex + 1]?.points[0] ?? (config.returnToOrigin ? { x: 0, y: 0 } : null);
     const stroke = path.points;
     const baseFeed = Number.isFinite(path.feedRate) && path.feedRate! > 0 ? path.feedRate! : Number(config.feedRate);
     const feeds = drawingFeeds(stroke, baseFeed, config);
@@ -2369,10 +2399,13 @@ export function compilePlotJob(strokes, config) {
         `G1X${number(approach.x)}Y${number(approach.y)}F${config.jogSpeed}`,
       );
     current = approach;
-    const heights = softTouch ? writingHeights(stroke, config, pageUp, path.pressure) : null;
+    const heights = softTouch
+      ? writingHeights(stroke, config, pageUp, path.pressure).map((z, index) =>
+          surface ? Number((z + surfaceOffset(stroke[index]!)).toFixed(2)) : z)
+      : surface ? stroke.map((point) => Number(surface.downZ(point).toFixed(2))) : null;
     if (softTouch) {
       const rampFeed = Math.round(Math.max(Math.min(baseFeed, MIN_DRAW_FEED), baseFeed * LEAD_IN_FEED));
-      commands.push(`G1${axis}${number(hover)}F${penSpeed}`);
+      commands.push(`G1${axis}${number(hover + surfaceOffset(approach))}F${penSpeed}`);
       const rampLength = Math.hypot(start.x - approach.x, start.y - approach.y);
       commands.push(rampLength > 0.01
         ? `G1X${number(start.x)}Y${number(start.y)}${axis}${number(heights![0]!)}F${rampFeed}`
@@ -2380,7 +2413,8 @@ export function compilePlotJob(strokes, config) {
       distance += rampLength;
       softTouchTime += softTouchSeconds(config, rampLength, rampFeed);
       current = start;
-    } else addPen(false);
+    } else if (surface) addPenZ(false, Number(surface.downZ(start).toFixed(2)));
+    else addPen(false);
     const drawStart = commands.length;
     penChanges += 1;
     let height = heights?.[0];
@@ -2414,15 +2448,16 @@ export function compilePlotJob(strokes, config) {
       const rampFeed = Math.round(Math.max(Math.min(baseFeed, MIN_DRAW_FEED), baseFeed * LEAD_IN_FEED * 1.6));
       const rampLength = Math.hypot(exit.x - end.x, exit.y - end.y);
       commands.push(rampLength > 0.01
-        ? `G1X${number(exit.x)}Y${number(exit.y)}${axis}${number(hover)}F${rampFeed}`
-        : `G1${axis}${number(hover)}F${Math.min(penSpeed, rampFeed)}`);
+        ? `G1X${number(exit.x)}Y${number(exit.y)}${axis}${number(hover + surfaceOffset(exit))}F${rampFeed}`
+        : `G1${axis}${number(hover + surfaceOffset(exit))}F${Math.min(penSpeed, rampFeed)}`);
       distance += rampLength;
       softTouchTime += softTouchSeconds(config, rampLength, rampFeed);
       current = exit;
-      commands.push(penCommand(true, config));
+      commands.push(surface ? penZCommand(config, surface.travelZ(exit, followingStart)) : penCommand(true, config));
       const delay = penDelay(true, config);
       if (delay > 0) commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
-    } else addPen(true);
+    } else if (surface) addPenZ(true, surface.travelZ(stroke.at(-1)!, followingStart));
+    else addPen(true);
     penChanges += 1;
     penLifts += 1;
   }
@@ -2441,7 +2476,7 @@ export function compilePlotJob(strokes, config) {
   commands.push(...endCommands);
   if (endCommands.length && config.profile !== "ebb") {
     commands.push(...coordinateFrameCommands(config));
-    addPen(true);
+    liftSafely();
     penChanges += 1;
     penLifts += 1;
   }
@@ -2562,6 +2597,17 @@ export function createPageJogCommands(dx, dy, config) {
 
 export function createPenCommand(up, config) {
   return [...coordinateFrameCommands(config), penCommand(up, config)];
+}
+
+/** Безопасный подъём пера над самой высокой точкой разворота перед ручным переездом по листу. */
+export function createSpreadLiftCommands(config) {
+  if (!["stepper", "estepper"].includes(config.penMode) || config.profile === "ebb") return createPenCommand(true, config);
+  const map = normalizeSpreadHeight(config.spreadHeight);
+  const upSign = Math.sign(automaticPenUpPosition(config) - config.zDown) || (config.zUpDirection === 1 ? 1 : -1);
+  const base = Math.abs(automaticPenUpPosition(config) - config.zDown);
+  const highest = Math.max(0, ...map.heights);
+  const position = Number((config.zDown + upSign * (highest + base + map.highMargin)).toFixed(3));
+  return [...coordinateFrameCommands(config), penZCommand(config, position)];
 }
 
 export function createPenReferenceCommands(config, position: "up" | "down" = "up") {

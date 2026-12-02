@@ -1,3 +1,4 @@
+import PortPicker from "./PortPicker";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import JogPad from "./JogPad";
@@ -311,6 +312,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
       <div className="recording-col oh-inspector-body">
         <h3 className="oh-group-title">Плоттер и подгон пера</h3>
         <section className="oh-group">
+          {!connected && plotter.status !== "connecting" && <PortPicker workspace={workspace} compact />}
           <div className="recording-port">
             <span className={`oh-status is-${plotter.status || "disconnected"}`} role="status">
               <i aria-hidden="true" />

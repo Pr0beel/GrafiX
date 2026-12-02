@@ -1,5 +1,6 @@
 import { useId } from "react";
 import LiquidRange from "../../controls/LiquidRange";
+import ParamHint, { HINT_BY_LABEL } from "../../plotter/ParamHint";
 
 interface RangeControlProps {
   label: string;
@@ -27,7 +28,8 @@ export default function RangeControl({
   const inputId = useId();
   const hintId = hint ? `${inputId}-hint` : undefined;
 
-  return (
+  const animation = HINT_BY_LABEL[label];
+  const control = (
     <div className={`range-control ${disabled ? "is-disabled" : ""}`}>
       <span className="control-heading">
         <label className="control-label" htmlFor={inputId}>
@@ -62,4 +64,5 @@ export default function RangeControl({
       />
     </div>
   );
+  return animation ? <ParamHint kind={animation}>{control}</ParamHint> : control;
 }

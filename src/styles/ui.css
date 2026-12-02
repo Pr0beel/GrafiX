@@ -648,54 +648,43 @@
   margin: 0;
 }
 
-/* ---- Лист: панель страниц и масштаба — закреплённая нижняя полоса ---------- */
-:root:root .oh-shell .preview-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-:root:root .oh-shell .preview-panel > .pages-viewport {
-  order: 1;
-  flex: 1 1 auto;
-}
-:root:root .oh-shell .preview-panel > .oh-statusbar {
-  order: 2;
-}
+/* ---- Лист: панель страниц и масштаба — плавающая капсула над нижним краем -- */
 :root:root .oh-shell .preview-panel > .preview-toolbar {
-  order: 3;
-  position: static;
-  transform: none;
-  left: auto;
-  bottom: auto;
-  width: 100%;
-  max-width: none;
-  height: 40px;
-  min-height: 40px;
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: 0 10px;
-  overflow: hidden;
-  border: 0;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: var(--bg-panel);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  bottom: 16px;
 }
-:root:root .oh-shell .preview-panel > .preview-toolbar > .oh-spacer {
-  display: block;
-  flex: 1 1 auto;
+:root:root .oh-shell .preview-panel:has(.oh-statusbar) > .preview-toolbar {
+  bottom: 56px;
 }
 :root:root .oh-shell .preview-panel .pages-canvas,
 :root:root .oh-shell .preview-panel .pages-canvas.spread {
-  padding-bottom: 48px;
+  padding-bottom: 112px;
 }
 :root:root .preview-toolbar .oh-zoom-value {
   min-width: 52px;
   color: var(--text-primary);
+}
+/* «Лист 1 из 1»: подпись не обрезается снизу */
+:root:root .preview-toolbar .oh-pager-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  overflow: visible;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+:root:root .oh-shell > .workspace {
+  transition: none;
+}
+:root:root .editor-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--editor-panel-width) - 3px);
+  width: 6px;
+  z-index: 26;
 }
 
 /* ---- Формулы: выключные крупнее обычного текста, с воздухом вокруг -------- */
@@ -714,4 +703,314 @@
 }
 :root:root .markdown-body .katex .mspace {
   min-width: 0.2em;
+}
+
+/* ---- Всплывающие меню: поверх окна, читаемые, без обрезки ------------------ */
+:root:root .oh-menu-popup.is-floating {
+  position: fixed;
+  z-index: 3000;
+  display: grid;
+  gap: 1px;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root:root .oh-menu-popup.is-floating > button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+}
+:root:root .oh-menu-popup.is-floating > button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+:root:root .oh-menu-popup.is-floating > button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+:root:root .oh-menu-popup.is-floating > button.is-danger:not(:disabled) {
+  color: #ff9a9a;
+}
+
+/* ---- Правая панель: ничего не режется при сужении -------------------------- */
+:root:root .settings-panel .inspector-header {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+:root:root .settings-panel .inspector-header > .oh-inline-label {
+  flex: 0 0 auto;
+}
+:root:root .settings-panel .inspector-header > .oh-select {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+:root:root .settings-panel .inspector-header > :is(.oh-menu, .settings-close) {
+  flex: 0 0 auto;
+}
+:root:root .oh-inspector .oh-inspector-body {
+  min-width: 0;
+  overflow-x: hidden;
+  padding-bottom: 24px;
+}
+:root:root .oh-inspector .oh-group {
+  min-width: 0;
+  padding-bottom: 14px;
+}
+:root:root .oh-inspector .oh-group > * {
+  min-width: 0;
+}
+:root:root .oh-inspector :is(.toggle-block, .oh-field, .range-control) {
+  min-width: 0;
+}
+:root:root .oh-inspector .toggle-block {
+  padding-bottom: 2px;
+}
+:root:root .oh-inspector small,
+:root:root .oh-inspector .oh-note {
+  overflow-wrap: anywhere;
+}
+:root:root .settings-reset > .oh-button {
+  justify-self: stretch;
+  height: auto;
+  min-height: 34px;
+  max-width: 100%;
+  padding-block: 7px;
+  justify-content: flex-start;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+:root:root .font-picker {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+:root:root .oh-inspector .font-picker-trigger {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+:root:root .font-picker-actions {
+  flex-wrap: wrap;
+}
+
+/* ---- Список шрифтов: плавающее окно -------------------------------------- */
+:root:root .font-picker.font-picker-popover {
+  position: fixed;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root:root .font-picker-popover .font-picker-menu {
+  min-height: 0;
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+:root:root .font-picker-popover .font-picker-list {
+  max-height: var(--fp-list-max, 360px);
+}
+
+/* ---- Выбор COM-порта в интерфейсе ------------------------------------------ */
+:root:root .port-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+:root:root .port-picker-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .port-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+:root:root .port-picker-row > .oh-select {
+  flex: 1 1 auto;
+}
+:root:root .port-picker-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+:root:root .port-picker-note.is-error {
+  color: #ff9a9a;
+}
+:root:root .oh-status-pop .port-picker {
+  margin-bottom: 8px;
+}
+
+/* ---- Анимированные схемы у параметров почерка ----------------------------- */
+.ph-dot { fill: currentColor; }
+.ph-a { animation-duration: 2.6s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; animation-direction: alternate; }
+.ph-a-skew { transform-origin: 57px 50px; animation-name: ph-skew; }
+.ph-a-sx { transform-origin: var(--ox, 60px) var(--oy, 34px); animation-name: ph-sx; }
+.ph-a-sy { transform-origin: var(--ox, 60px) var(--oy, 34px); animation-name: ph-sy; }
+.ph-a-rot { transform-origin: var(--ox, 60px) 50px; animation-name: ph-rot; }
+.ph-a-tx { animation-name: ph-tx; }
+.ph-a-ty { animation-name: ph-ty; }
+.ph-a-sw { animation-name: ph-sw; }
+.ph-a-pulse { transform-box: fill-box; transform-origin: center; animation-name: ph-pulse; }
+.ph-a-link { stroke-dasharray: 22; animation-name: ph-link; }
+.ph-a-strike { stroke-dasharray: 52; animation-name: ph-strike; animation-duration: 3s; }
+.ph-a-fade { opacity: 0; animation-name: ph-fade; animation-duration: 3s; animation-direction: normal; animation-timing-function: linear; }
+@keyframes ph-skew { from { transform: skewX(14deg); } to { transform: skewX(-8deg); } }
+@keyframes ph-sx { from { transform: scaleX(1); } to { transform: scaleX(var(--s, 1.3)); } }
+@keyframes ph-sy { from { transform: scaleY(1); } to { transform: scaleY(var(--s, 1.4)); } }
+@keyframes ph-rot { from { transform: rotate(0deg); } to { transform: rotate(var(--r, 10deg)); } }
+@keyframes ph-tx { from { transform: translateX(0); } to { transform: translateX(var(--dx, 10px)); } }
+@keyframes ph-ty { from { transform: translateY(0); } to { transform: translateY(var(--dy, 6px)); } }
+@keyframes ph-sw { from { stroke-width: 1; } to { stroke-width: 5; } }
+@keyframes ph-pulse { from { transform: scale(0.6); } to { transform: scale(1.7); } }
+@keyframes ph-link { from { stroke-dashoffset: 22; } 60%, to { stroke-dashoffset: 0; } }
+@keyframes ph-strike { from { stroke-dashoffset: 52; } 50%, to { stroke-dashoffset: 0; } }
+@keyframes ph-fade { 0% { opacity: 0; } 8%, 34% { opacity: 1; } 42%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ph-a { animation: none; }
+  .ph-a-fade:first-of-type { opacity: 1; }
+}
+
+/* ---- Карта высот разворота тетради (6 точек) ------------------------------ */
+:root:root .spread-calibration {
+  display: grid;
+  gap: 12px;
+}
+:root:root .spread-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:root:root .spread-figure {
+  width: 100%;
+  max-height: 300px;
+  overflow: visible;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+}
+:root:root .spread-page {
+  stroke: #4a4f5a;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transform-origin: 210px 120px;
+  animation: spread-breathe 4.5s ease-in-out infinite alternate;
+}
+:root:root .spread-page-left { fill: #ece7d8; }
+:root:root .spread-page-right { fill: #f4f0e3; animation-delay: -2s; }
+:root:root .spread-rules {
+  fill: none;
+  stroke: #b9c3d6;
+  stroke-width: 1;
+  opacity: 0.8;
+}
+:root:root .spread-spine {
+  fill: none;
+  stroke: #8a8f9a;
+  stroke-width: 2;
+}
+:root:root .spread-point {
+  cursor: pointer;
+  outline: none;
+}
+:root:root .spread-hit {
+  fill: transparent;
+}
+:root:root .spread-cube-body {
+  animation: spread-bob 3.2s ease-in-out infinite;
+}
+:root:root .spread-cube .cube-top { fill: #7d9ff2; stroke: #1f2f5c; stroke-width: 1; stroke-linejoin: round; }
+:root:root .spread-cube .cube-left { fill: #4f73d2; stroke: #1f2f5c; stroke-width: 1; stroke-linejoin: round; }
+:root:root .spread-cube .cube-right { fill: #3a5ab0; stroke: #1f2f5c; stroke-width: 1; stroke-linejoin: round; }
+:root:root .spread-cube .cube-number { fill: #0f1a3a; font-size: 8px; font-weight: 700; }
+:root:root .spread-cube.is-active .cube-top { fill: #ffd27a; }
+:root:root .spread-cube.is-active .cube-left { fill: #f0a73a; }
+:root:root .spread-cube.is-active .cube-right { fill: #d68a1f; }
+:root:root .spread-cube.is-active .spread-cube-body {
+  animation: spread-pulse 1.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+:root:root .spread-point:hover .cube-top,
+:root:root .spread-point:focus-visible .cube-top { fill: #a9c1ff; }
+:root:root .spread-point:focus-visible .spread-hit {
+  stroke: var(--accent-ink);
+  stroke-width: 2;
+}
+:root:root .spread-value {
+  fill: #2b2e35;
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #f4f0e3;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+:root:root .spread-editor {
+  display: grid;
+  gap: 8px;
+}
+:root:root .spread-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+:root:root .spread-stepper > .oh-button {
+  min-width: 54px;
+  padding-inline: 8px;
+}
+:root:root .spread-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:root:root .spread-input input {
+  width: 84px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  text-align: right;
+}
+:root:root .spread-actions {
+  margin-top: 2px;
+}
+@keyframes spread-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes spread-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+@keyframes spread-breathe {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(1.012); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .spread-page,
+  :root:root .spread-cube-body,
+  :root:root .spread-cube.is-active .spread-cube-body { animation: none; }
 }

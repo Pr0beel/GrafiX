@@ -76,6 +76,7 @@ export default function SettingsPanel({
   selectPreset,
   savePreset,
   deletePreset,
+  renamePreset,
   exportSettings,
   importSettings,
   plotterWorkspace,
@@ -150,10 +151,10 @@ export default function SettingsPanel({
           label="Пресеты и файлы настроек"
           align="end"
           items={[
-            { label: "Сохранить текущий", onSelect: savePreset, disabled: !activePreset },
-            { label: "Сохранить как новый…", onSelect: savePreset },
+            { label: "Сохранить пресет…", onSelect: savePreset },
+            { label: "Переименовать пресет…", onSelect: renamePreset, disabled: !activePreset, hint: "Сначала выберите пресет" },
             { label: "Сбросить все настройки…", onSelect: confirmReset, danger: true },
-            { label: "Удалить пресет", onSelect: deletePreset, disabled: !activePreset, danger: true },
+            { label: "Удалить пресет…", onSelect: deletePreset, disabled: !activePreset, danger: true, hint: "Сначала выберите пресет" },
             { label: "Экспорт настроек в JSON", onSelect: exportSettings },
             { label: "Импорт настроек из JSON…", onSelect: importSettings },
           ]}
@@ -329,16 +330,12 @@ export default function SettingsPanel({
               />
               {settings.trueHandwriting && (
                 <>
-                  <ParamHint kind="slant">
                   <RangeControl label="Наклон" value={settings.authorSlant} min={-12} max={16} step={0.5} suffix="°"
                     onChange={(value) => updateSetting("authorSlant", value)} />
-                  </ParamHint>
                   <RangeControl label="Ширина букв" value={settings.authorWidth} min={82} max={118} suffix="%"
                     onChange={(value) => updateSetting("authorWidth", value)} />
-                  <ParamHint kind="wave">
                   <RangeControl label="Волна строки" value={settings.authorBaseline} min={0} max={100} suffix="%"
                     onChange={(value) => updateSetting("authorBaseline", value)} />
-                  </ParamHint>
                   <RangeControl label="Неровность" value={settings.authorRhythm} min={0} max={100} suffix="%"
                     onChange={(value) => updateSetting("authorRhythm", value)} />
                 </>

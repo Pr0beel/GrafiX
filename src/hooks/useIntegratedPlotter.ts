@@ -10,6 +10,8 @@ import { usePlotterPlayback } from "./usePlotterPlayback";
 import { loadBundledGFont, loadGFont } from "../plotter/gfont";
 import {
   compilePlotJob,
+  createSpreadLiftCommands,
+  transformPointForMachine,
   measurePaperAlignment,
   type PaperAlignment,
   createDryRunCommands,
@@ -1144,6 +1146,17 @@ export function useIntegratedPlotter({
       assertDeviceReady();
       penControl.forgetPosition();
       return plotter.sendCommands(createReturnToOriginCommands(config), { waitForMotion: true });
+    }),
+    moveToSheetPoint: (x: number, y: number) => safeAction(() => {
+      if (calibrationActive || running) throw new Error("Дождитесь завершения текущей операции.");
+      if (config.profile === "ebb") throw new Error("Для EBB переезд в точку недоступен.");
+      if (!originConfirmed) throw new Error("Сначала задайте начало листа на вкладке «Управление».");
+      const target = transformPointForMachine({ x, y }, config);
+      forgetJogTrail();
+      return plotter.sendCommands([
+        ...createSpreadLiftCommands(config),
+        `G1X${Number(target.x.toFixed(3))}Y${Number(target.y.toFixed(3))}F${config.jogSpeed}`,
+      ], { waitForMotion: true, requireWorkPosition: config.profile === "grbl" });
     }),
     sendManualCommand: (value) => {
       const command = String(value || "").trim();

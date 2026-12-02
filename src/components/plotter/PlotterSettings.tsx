@@ -14,8 +14,11 @@ import {
 import PlotterCalibrationWizard from "./PlotterCalibrationWizard";
 import MachineMonitor from "./MachineMonitor";
 import PenCalibrationSheet from './PenCalibrationSheet';
+import SpreadHeightCalibration from "./SpreadHeightCalibration";
 import VirtualPlotterPanel from './VirtualPlotterPanel';
 import { Select } from "../../components/ui/Select";
+import PortPicker from "./PortPicker";
+import { isNativeShell } from "../../hooks/useSerialPorts";
 
 function Help({ children }: { children: string }) {
   return (
@@ -127,6 +130,7 @@ export default function PlotterSettings({ workspace, penControls, tab = "control
                 <option value="virtual">Виртуальный плоттер</option>
               </Select>
             </label>
+            {config.connectionType === "serial" && <PortPicker workspace={workspace} />}
             <div className="plotter-row two">
               <label className="field">
                 <Caption help="Тип прошивки платы определяет команды подключения и движения.">
@@ -290,6 +294,7 @@ export default function PlotterSettings({ workspace, penControls, tab = "control
                 disabled={
                   !enabled ||
                   (!plotter.supported && config.connectionType !== "virtual") ||
+                  (isNativeShell() && config.connectionType === "serial" && !config.serialPortPath) ||
                   (config.connectionType === "virtual" && config.profile !== "grbl") ||
                   plotter.status === "connecting" ||
                   (config.connectionType === "network" &&
@@ -303,7 +308,7 @@ export default function PlotterSettings({ workspace, penControls, tab = "control
                   ? "Включить виртуальный плоттер"
                   : config.connectionType === "network"
                   ? "Подключиться по TCP"
-                  : "Выбрать USB / Bluetooth-порт"}
+                  : isNativeShell() ? "Подключиться к порту" : "Выбрать USB / Bluetooth-порт"}
               </button>
             ) : (
               <button
@@ -702,6 +707,7 @@ export default function PlotterSettings({ workspace, penControls, tab = "control
             </button>
           </section>
           <PenCalibrationSheet workspace={workspace} />
+          <SpreadHeightCalibration workspace={workspace} />
         </fieldset>
       )}
       {calibrationActive && <PlotterCalibrationWizard workspace={workspace} />}

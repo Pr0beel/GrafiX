@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { fonts } from "../../../fonts";
 import Icon from "../../Icon";
 import {
@@ -37,6 +38,8 @@ export default function FontPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef(null);
   const uploadRef = useRef(null);
   const selectedScreen =
@@ -96,11 +99,39 @@ export default function FontPicker({
 
   useEffect(() => {
     const close = (event) => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
+      if (rootRef.current?.contains(event.target) || popRef.current?.contains(event.target)) return;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, []);
+
+  // Список открывается плавающим окном под полем (или над ним, если снизу тесно),
+  // поэтому панель настроек его не обрезает и не прокручивается из-за него.
+  const [popStyle, setPopStyle] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!open) { setPopStyle(null); return undefined; }
+    const place = () => {
+      const anchor = rowRef.current?.getBoundingClientRect();
+      if (!anchor) return;
+      const margin = 8;
+      const below = window.innerHeight - anchor.bottom - margin;
+      const above = anchor.top - margin;
+      const up = below < 300 && above > below;
+      const width = Math.min(Math.max(anchor.width, 320), window.innerWidth - margin * 2);
+      const left = Math.max(margin, Math.min(anchor.left, window.innerWidth - width - margin));
+      const maxHeight = Math.max(200, Math.min(560, (up ? above : below) - 4));
+      setPopStyle({
+        left, width, maxHeight,
+        ...(up ? { bottom: window.innerHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }),
+        ["--fp-list-max" as string]: `${maxHeight - 96}px`,
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open]);
 
   const chooseFamily = (family: (typeof BUILTIN_GFONT_FAMILIES)[number]) => {
     setActiveFamilyId(family.id);
@@ -115,7 +146,7 @@ export default function FontPicker({
 
   return (
     <div className="font-picker" ref={rootRef} onKeyDown={event => { if (event.key === "Escape") { setOpen(false); rootRef.current?.querySelector("button")?.focus(); } }}>
-      <div className="font-picker-row">
+      <div className="font-picker-row" ref={rowRef}>
         <button
           className="font-picker-trigger"
           type="button"
@@ -167,7 +198,9 @@ export default function FontPicker({
           event.target.value = "";
         }}
       />
-      {open && (
+      {open && popStyle && createPortal(
+        <div className="font-picker font-picker-popover" ref={popRef} style={popStyle}
+          onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
         <div className="font-picker-menu">
           <input
             autoFocus
@@ -338,6 +371,8 @@ export default function FontPicker({
               )}
           </div>
         </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

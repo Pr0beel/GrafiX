@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { emitPlotterMotion } from "../plotter/motionEvents";
+import PortPicker from "../plotter/PortPicker";
+import { isNativeShell } from "../../hooks/useSerialPorts";
 
 const STATUS_LABELS: Record<string, string> = {
   disconnected: "Плоттер не подключён",
@@ -71,11 +73,13 @@ export default function PlotterStatusButton({ workspace, status, locked, placeme
             <dt>Прошивка</dt><dd>{firmware || "—"}</dd>
             <dt>Подключение</dt><dd>{TRANSPORT[config?.connectionType] || "—"}</dd>
           </dl>
+          {!workspace.connected && key !== "connecting" && <PortPicker workspace={workspace} compact />}
           <div className="oh-status-pop-row">
             {!workspace.connected ? (
-              <button type="button" className="oh-button" disabled={locked || key === "connecting" || workspace.running}
+              <button type="button" className="oh-button" disabled={locked || key === "connecting" || workspace.running ||
+                (isNativeShell() && config?.connectionType === "serial" && !config?.serialPortPath)}
                 onClick={() => { void workspace.connect(); }}>
-                {config?.connectionType === "serial" ? "Выбрать порт…" : "Подключить"}
+                {config?.connectionType === "serial" && !isNativeShell() ? "Выбрать порт…" : "Подключить"}
               </button>
             ) : null}
             {(workspace.connected || key === "connecting") && (

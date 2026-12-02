@@ -40,6 +40,9 @@ export default function HandwritingSamples({
         </button>
       ) : (
       <div className="studio-detail handwriting-samples-body">
+      <button type="button" className="oh-button is-quiet handwriting-samples-back" onClick={() => setWriting(false)}>
+        ← Назад к настройкам
+      </button>
       <p>
         Напишите три слова привычным темпом и размером. Сохраняется весь жест:
         по нему оцениваются наклон, пропорции, ход строки и ритм. Это начальная

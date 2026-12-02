@@ -91,6 +91,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const [recordingOpen, setRecordingOpen] = useState(false);
   const [viewMode, setViewMode] = useState("single");
   const [panelWidth, setPanelWidth] = usePanelWidth("openhand.settings-width");
+  const [editorWidth, setEditorWidth] = usePanelWidth("openhand.editor-width", 340, 260, 720);
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   useEffect(() => {
     if (settings.writingStartEnabled) setActiveSheetIndex(settings.pageSize === "NotebookSpread" ? Math.floor(settings.writingStartPage / 2) : settings.writingStartPage);
@@ -633,8 +634,23 @@ export default function App({ active = true }: { active?: boolean }) {
       showLocalSaveError();
   };
 
+  const renamePreset = () => {
+    if (!activePreset) return;
+    const name = window.prompt("Новое название пресета:", activePreset)?.trim();
+    if (!name || name === activePreset) return;
+    if (presets[name] && !window.confirm(`Пресет «${name}» уже есть. Заменить его?`)) return;
+    const next = {};
+    Object.entries(presets).forEach(([key, value]) => { if (key !== activePreset) next[key] = value; });
+    next[name] = presets[activePreset];
+    setPresets(next);
+    setActivePreset(name);
+    if (!saveStoredValues({ [STORAGE_KEYS.presets]: JSON.stringify(next) }))
+      showLocalSaveError();
+  };
+
   const deletePreset = () => {
     if (!activePreset) return;
+    if (!window.confirm(`Удалить пресет «${activePreset}»?`)) return;
     const next = { ...presets };
     delete next[activePreset];
     setPresets(next);
@@ -1014,8 +1030,13 @@ export default function App({ active = true }: { active?: boolean }) {
           toolbarHost={toolbarHost}
         />
       ) : (
-        <div className="workspace" style={{ "--settings-panel-size": `min(${panelWidth}px, 65vw)` } as React.CSSProperties}>
+        <div className="workspace" style={{
+          "--settings-panel-size": `min(${panelWidth}px, 65vw)`,
+          ...(editorCollapsed ? {} : { "--editor-panel-width": `min(${editorWidth}px, 55vw)` }),
+        } as React.CSSProperties}>
           {rightPanelOpen && <PanelResizeHandle className="document-resize-handle" width={panelWidth} onChange={setPanelWidth} />}
+          {!editorCollapsed && <PanelResizeHandle className="editor-resize-handle" side="left" min={260} max={720} maxViewportShare={0.55} resetWidth={340}
+            label="Ширина редактора" width={editorWidth} onChange={setEditorWidth} />}
           <EditorPanel
             locked={plotterWorkspace.running}
             sourceMode={sourceMode}
@@ -1100,6 +1121,7 @@ export default function App({ active = true }: { active?: boolean }) {
             selectPreset={selectPreset}
             savePreset={savePreset}
             deletePreset={deletePreset}
+            renamePreset={renamePreset}
             exportSettings={() =>
               downloadFile(
                 "handwriting-settings.json",

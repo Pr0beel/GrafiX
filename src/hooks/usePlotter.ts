@@ -512,7 +512,7 @@ export function usePlotter() {
         throw new Error("Сначала дождитесь завершения СТОП и разрешите управление.");
       if (writerRef.current || operationRef.current || connectingRef.current)
         throw new Error("Сначала закройте текущее соединение.");
-      if (typeof window !== "undefined" && window.__openhandNativePlatform && (window.__openhandBridgeVersion ?? 0) < 8)
+      if (typeof window !== "undefined" && window.__openhandNativePlatform && (window.__openhandBridgeVersion ?? 0) < 9)
         throw new Error("Открыта старая версия OpenHand. Полностью закройте приложение и запустите новую сборку.");
       const options =
         typeof incomingOptions === "object" && incomingOptions
@@ -537,6 +537,12 @@ export function usePlotter() {
       };
       const connectionType =
         virtual ? "virtual" : options.connectionType === "network" ? "network" : "serial";
+      const nativeSerialPath =
+        typeof window !== "undefined" && window.__openhandNativePlatform && connectionType === "serial"
+          ? String(options.serialPortPath || "").trim()
+          : "";
+      if (typeof window !== "undefined" && window.__openhandNativePlatform && connectionType === "serial" && !nativeSerialPath)
+        throw new Error("Выберите COM-порт в списке подключения и повторите попытку.");
       const networkHost = String(options.networkHost || "").trim();
       const networkPort = Number(options.networkPort);
       if (connectionType === "network") {
@@ -578,7 +584,9 @@ export function usePlotter() {
         const port = virtual ? createVirtualSerialPort() : await navigator.serial.requestPort(
           connectionType === "network"
             ? { openhandNetwork: { host: networkHost, port: networkPort } }
-            : undefined,
+            : nativeSerialPath
+              ? { openhandPort: nativeSerialPath }
+              : undefined,
         );
         checkOpening();
         portRef.current = port;

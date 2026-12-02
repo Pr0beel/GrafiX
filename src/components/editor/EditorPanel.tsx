@@ -379,6 +379,14 @@ export default function EditorPanel({
     }
   };
 
+  /** Строка, которую рукописью напишет сам лист/плоттер: откуда взято добавленное изображение. */
+  const imageCaption = (file: File) => {
+    // Браузер и WebView скрывают полный путь; если оболочка его сообщила, используем его, иначе — имя файла.
+    const fullPath = (file as File & { path?: string }).path;
+    const place = fullPath || file.name;
+    return `Вот добавленное изображение ${fullPath ? "по пути" : "из файла"} ${place}`;
+  };
+
   const importSvg = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -390,7 +398,7 @@ export default function EditorPanel({
       const target = expanded ? expandedRef.current : textareaRef.current;
       const start = target?.selectionStart ?? activeSource.length;
       const end = target?.selectionEnd ?? start;
-      const block = `\n\n<figure class="imported-svg">\n${svg}\n</figure>\n\n`;
+      const block = `\n\n${imageCaption(file)}\n\n<figure class="imported-svg">\n${svg}\n</figure>\n\n`;
       setActiveSource(
         `${activeSource.slice(0, start)}${block}${activeSource.slice(end)}`,
       );
@@ -425,7 +433,7 @@ export default function EditorPanel({
     try {
       const svg = cleanSvg(await vectorizeDrawingPhotoToSvg(file));
       insertAtCursor(
-        `\n\n<figure class="imported-svg vectorized-image">\n${svg}\n</figure>\n\n`,
+        `\n\n${imageCaption(file)}\n\n<figure class="imported-svg vectorized-image">\n${svg}\n</figure>\n\n`,
       );
     } catch (error) {
       window.alert(error instanceof Error ? error.message : String(error));
@@ -533,13 +541,13 @@ export default function EditorPanel({
         </button>
         {sourceMode === "markdown" && (
           <MenuButton
-            label="Вставить таблицу, фото или чертёж"
+            label="Вставить изображение, таблицу или чертёж"
             icon="plus"
             iconOnly
             align="end"
             items={[
               { label: "Таблицу XLSX, CSV или TSV", onSelect: () => tableInputRef.current?.click() },
-              { label: "Фото как рисунок", onSelect: () => imageInputRef.current?.click() },
+              { label: "Изображение на лист (JPG, PNG, WebP)…", onSelect: () => imageInputRef.current?.click() },
               { label: "Чертёж DXF", onSelect: () => dxfInputRef.current?.click() },
               { label: "Изображение SVG", onSelect: () => svgInputRef.current?.click() },
             ]}

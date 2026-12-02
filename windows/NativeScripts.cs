@@ -237,8 +237,9 @@ internal static class NativeScripts
             const network = options.openhandNetwork;
             return network
               ? new NativeSerialPort({ network: true, host: network.host, port: network.port })
-              : new NativeSerialPort(await bridge.call("requestPort"));
+              : new NativeSerialPort(await bridge.call("requestPort", options.openhandPort ? { path: options.openhandPort } : {}));
           };
+          Object.defineProperty(window, "__openhandListPorts", { value: () => bridge.call("listPorts") });
           serial.getPorts = async () => [];
 
           Object.defineProperty(window, "__openhandNativeStopStarted", { value: ({ token }) => {
@@ -290,7 +291,7 @@ internal static class NativeScripts
             if (!activePort?._opened) return Promise.reject(new Error("Порт не открыт."));
             return bridge.call("write", { connectionId: activePort._connectionId, data: bytesToBase64(new Uint8Array([0x3f])) });
           } });
-          Object.defineProperty(window, "__openhandBridgeVersion", { value: 8 });
+          Object.defineProperty(window, "__openhandBridgeVersion", { value: 9 });
           Object.defineProperty(window, "__openhandNativePlatform", {
             value: "windows",
             configurable: false,
