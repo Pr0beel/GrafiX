@@ -1,0 +1,717 @@
+/* ==========================================================================
+   Единая дизайн-система интерфейса (подключается последней).
+   Один выпадающий список, один сегментный переключатель, три вида кнопок,
+   читаемый текст, цельные экраны. Без градиентов, без внешних ресурсов.
+   ========================================================================== */
+
+/* ---- Читаемость: подписи, подсказки и строки статистики светлее ---------- */
+:root:root,
+:root:root.theme-dark {
+  --text-secondary: #b4b8c2;
+  --text-muted: #969ba6;
+  --muted: #b4b8c2;
+}
+:root:root :is(.oh-statusbar, .oh-statusbar span, .oh-note, .plotter-profile-meta, .device-hint, .device-number-label small, .toggle-block small, .field > span:not(.plotter-caption), .oh-field > label, .oh-group-title small) {
+  color: var(--text-secondary);
+}
+:root:root .oh-statusbar {
+  font-size: 12.5px;
+}
+
+/* ---- Выпадающий список ----------------------------------------------------- */
+:root:root .oh-select.oh-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: left;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root:root .oh-select.oh-select-trigger:hover:not(:disabled),
+:root:root .oh-select.oh-select-trigger.is-open {
+  background: var(--bg-elevated);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+:root:root .oh-select.oh-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:root:root .oh-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:root .oh-select-caret {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  transition: transform 0.12s var(--ease);
+}
+:root:root .oh-select.is-open .oh-select-caret {
+  transform: rotate(180deg);
+}
+:root:root .oh-select.oh-select-trigger.is-compact {
+  width: auto;
+}
+:root:root .plotter-profile-row > .oh-select,
+:root:root .device-apply-row > .oh-select {
+  flex: 1 1 auto;
+}
+:root:root .oh-select-menu {
+  position: fixed;
+  z-index: 3000;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+:root:root .oh-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+:root:root .oh-select-option.is-active {
+  background: rgba(255, 255, 255, 0.08);
+}
+:root:root .oh-select-option.is-selected {
+  color: #9bbcff;
+}
+:root:root .oh-select-option[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+:root:root .oh-select-option svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
+/* ---- Сегментный переключатель — единственный вид внутренних вкладок ------- */
+:root:root .oh-segmented.settings-tabs,
+:root:root .oh-segmented.device-subtabs {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+:root:root .oh-segmented.settings-tabs {
+  display: grid;
+  margin: 8px 12px;
+}
+:root:root .oh-segmented > button {
+  white-space: nowrap;
+}
+
+/* ---- Кнопки: акцент — одно главное действие; остальное — нейтральное ------- */
+:root:root .oh-button.is-primary,
+:root:root .recording-footer > .oh-button.is-primary,
+:root:root .oh-button.is-primary:hover:not(:disabled),
+:root:root .recording-footer > .oh-button.is-primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-ink);
+  color: #fff;
+}
+:root:root .oh-button.is-primary:hover:not(:disabled) {
+  background: #5b92f8;
+}
+:root:root .oh-button:not(.is-primary):not(.is-quiet):not(.is-danger):not(.is-danger-outline):not(.is-danger-outline) {
+  border: 1px solid var(--border-hover);
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+:root:root .oh-button:not(.is-primary):not(.is-quiet):not(.is-danger):hover:not(:disabled) {
+  background: var(--bg-elevated);
+}
+:root:root .oh-button.is-danger-outline {
+  border: 1px solid rgba(217, 68, 68, 0.55);
+  background: transparent;
+  color: #ff9a9a;
+}
+:root:root .oh-button.is-danger-outline:hover:not(:disabled) {
+  background: rgba(217, 68, 68, 0.16);
+}
+:root:root .oh-button:disabled,
+:root:root .oh-icon-button:disabled,
+:root:root [data-plotter-motion]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+:root:root .device-diagnostics-save {
+  width: auto;
+  justify-self: start;
+  align-self: flex-start;
+  flex: 0 0 auto;
+}
+:root:root .device-diagnostics {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+:root:root .device-diagnostics > :is(.device-diagnostics-info, .device-subsection, p, pre) {
+  justify-self: stretch;
+}
+
+/* ---- Шапка: действия документа отделены от системных кнопок -------------- */
+:root:root .oh-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+:root:root .oh-header-divider {
+  height: 22px;
+  margin: 0 6px;
+}
+
+/* ---- Экран «Плоттер» ------------------------------------------------------- */
+:root:root .device-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+:root:root .device-autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .device-autosave::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4cc07a;
+}
+:root:root .device-autosave.is-saving::before {
+  background: #e0b35a;
+}
+:root:root .device-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+:root:root .device-card-head > h2 {
+  margin: 0;
+}
+:root:root .device-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .device-status-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-idle, #77746c);
+}
+:root:root .device-status-pill.is-on {
+  color: #8be0ad;
+}
+:root:root .device-status-pill.is-on::before {
+  background: #4cc07a;
+}
+:root:root .device-status-pill.is-busy::before {
+  background: #e0b35a;
+}
+:root:root .device-action-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+:root:root .device-action-row > .oh-button {
+  min-height: 36px;
+  padding-inline: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  justify-content: center;
+}
+:root:root .device-apply-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+:root:root .device-apply-row > .oh-button {
+  flex: 0 0 auto;
+}
+:root:root .integrated-plotter-settings textarea,
+:root:root .device-page textarea {
+  resize: none;
+}
+
+/* Параметры: одна колонка комфортной ширины + оглавление слева */
+:root:root .device-params {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 720px);
+  gap: 32px;
+  justify-content: center;
+  align-items: start;
+  padding-bottom: 48px;
+}
+:root:root .device-toc {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 2px;
+}
+:root:root .device-toc a {
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-decoration: none;
+}
+:root:root .device-toc a:hover {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+:root:root .device-params-col,
+:root:root .device-fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:root:root .device-params-col > .device-card,
+:root:root .device-fieldset > .device-card {
+  scroll-margin-top: 12px;
+}
+:root:root .device-page .toggle-block > .toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  :root:root .device-params {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root:root .device-toc {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+/* Калибровка */
+:root:root .device-cols-single {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+:root:root .device-page .device-card.device-calibrate-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 10px;
+}
+:root:root .device-page .device-calibrate-bar > div > h2 {
+  margin: 0 0 2px;
+}
+:root:root .pen-grid-wrap {
+  display: grid;
+  gap: 8px;
+}
+:root:root .pen-grid-axis-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+:root:root .pen-grid {
+  display: grid;
+  gap: 6px;
+  align-items: stretch;
+}
+:root:root .pen-grid-corner {
+  align-self: end;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+:root:root .pen-grid-head {
+  align-self: center;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+:root:root .pen-grid-head.is-row {
+  text-align: right;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+:root:root .pen-grid-cell {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1px;
+  min-height: 54px;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+:root:root .pen-grid-cell strong {
+  font-size: 16px;
+}
+:root:root .pen-grid-cell small {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+:root:root .pen-grid-cell:hover {
+  background: var(--bg-elevated);
+}
+:root:root .pen-grid-cell.is-selected {
+  border-color: var(--accent-ink);
+  background: rgba(59, 123, 246, 0.18);
+}
+:root:root .pen-calibration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:root:root .pen-calibration-apply {
+  justify-self: start;
+  width: auto;
+}
+
+/* ---- Документ -------------------------------------------------------------- */
+:root:root .settings-reset {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+:root:root .settings-reset small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+:root:root .settings-reset > .oh-button {
+  justify-self: start;
+}
+:root:root .editor-tool-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border-hover);
+  flex: 0 0 auto;
+}
+
+/* Редактор: номера строк и подсветка разметки */
+:root:root .editor-surface {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  background: var(--bg-panel);
+}
+:root:root .editor-surface .markdown-editor,
+:root:root .editor-mirror-inner {
+  padding: 18px 20px 28px 56px;
+  font: 12.5px/1.7 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+:root:root .editor-surface .markdown-editor {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--text-primary);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+:root:root .editor-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  pointer-events: none;
+  user-select: none;
+}
+:root:root .editor-mirror-inner {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--text-primary);
+  will-change: transform;
+}
+:root:root .editor-mirror-line {
+  position: relative;
+  min-height: 1.7em;
+}
+:root:root .editor-mirror-line > i {
+  position: absolute;
+  left: -46px;
+  width: 34px;
+  text-align: right;
+  font-style: normal;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+:root:root .tk-heading { color: #8db4ff; font-weight: 700; }
+:root:root .tk-quote { color: #9aa0ab; font-style: italic; }
+:root:root .tk-code { color: #e6b87a; }
+:root:root .tk-math { color: #c9a7f5; }
+:root:root .tk-cmd { color: #7fd1b9; }
+:root:root .tk-link { color: #7ab8ff; }
+:root:root .tk-strong { color: #f4f4f6; font-weight: 700; }
+:root:root .tk-mark { color: #6f8fd8; }
+
+/* ---- Стартовый экран и загрузка ------------------------------------------- */
+:root:root .welcome-primary small {
+  display: block;
+  max-width: 260px;
+  margin: 2px auto 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+:root:root .welcome-quick {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root:root .welcome-recent {
+  width: min(100%, 360px);
+  margin-top: 16px;
+  text-align: left;
+}
+:root:root .welcome-recent h2 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+:root:root .welcome-recent ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:root:root .welcome-recent li > button {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+:root:root .welcome-recent li > button:hover {
+  background: var(--bg-control);
+}
+:root:root .welcome-recent li > button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:root .welcome-recent li > button small {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+:root:root .welcome-center > .welcome-skip {
+  margin-top: 18px;
+}
+:root:root .welcome-footer {
+  justify-content: flex-end;
+}
+:root:root .view-loading-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+:root:root .view-loading-card img {
+  border-radius: 14px;
+}
+:root:root .view-loading-card strong {
+  font-size: 17px;
+  color: var(--text-primary);
+}
+:root:root .view-loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border-hover);
+  border-top-color: var(--accent-ink);
+  border-radius: 50%;
+  animation: oh-spin 0.8s linear infinite;
+}
+@keyframes oh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .view-loading-spinner { animation-duration: 2.4s; }
+}
+
+/* ---- Мастерская ------------------------------------------------------------ */
+:root:root .workshop-canvas {
+  position: relative;
+}
+:root:root .workshop-empty-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px;
+  pointer-events: none;
+  text-align: center;
+  color: var(--text-secondary);
+}
+:root:root .workshop-empty-hint .svg-icon {
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}
+:root:root .workshop-empty-hint strong {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+:root:root .recording-empty {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 20px 16px;
+  color: var(--text-secondary);
+}
+:root:root .recording-empty p {
+  margin: 0;
+}
+
+/* ---- Лист: панель страниц и масштаба — закреплённая нижняя полоса ---------- */
+:root:root .oh-shell .preview-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+:root:root .oh-shell .preview-panel > .pages-viewport {
+  order: 1;
+  flex: 1 1 auto;
+}
+:root:root .oh-shell .preview-panel > .oh-statusbar {
+  order: 2;
+}
+:root:root .oh-shell .preview-panel > .preview-toolbar {
+  order: 3;
+  position: static;
+  transform: none;
+  left: auto;
+  bottom: auto;
+  width: 100%;
+  max-width: none;
+  height: 40px;
+  min-height: 40px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--bg-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root:root .oh-shell .preview-panel > .preview-toolbar > .oh-spacer {
+  display: block;
+  flex: 1 1 auto;
+}
+:root:root .oh-shell .preview-panel .pages-canvas,
+:root:root .oh-shell .preview-panel .pages-canvas.spread {
+  padding-bottom: 48px;
+}
+:root:root .preview-toolbar .oh-zoom-value {
+  min-width: 52px;
+  color: var(--text-primary);
+}
+
+/* ---- Формулы: выключные крупнее обычного текста, с воздухом вокруг -------- */
+:root:root .markdown-body .katex-display {
+  margin: 1.1em 0 1.3em;
+  padding-block: 0.2em;
+}
+:root:root .markdown-body .katex-display > .katex {
+  font-size: 1.32em;
+}
+:root:root .markdown-body .katex :is(.mathnormal, .mord, .mbin, .mrel, .mpunct) {
+  letter-spacing: 0.05em;
+}
+:root:root .markdown-body .katex .mop.op-symbol {
+  margin-right: 0.12em;
+}
+:root:root .markdown-body .katex .mspace {
+  min-width: 0.2em;
+}

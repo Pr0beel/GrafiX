@@ -54,9 +54,10 @@ export default function AppHeader({
         ))}
       </nav>
       <div ref={setToolbarHost} className="oh-header-host" />
-      <PlotterStatusButton workspace={plotterWorkspace} status={plotterStatus} locked={locked} />
-      {actions}
+      {actions && <div className="oh-header-actions">{actions}</div>}
+      {actions && <span className="oh-divider oh-header-divider" aria-hidden="true" />}
       {plotterStatus && plotterStatus !== "disconnected" && <EmergencyStopButton onStop={onStop} />}
+      <PlotterStatusButton workspace={plotterWorkspace} status={plotterStatus} locked={locked} />
     </header>
   );
 }

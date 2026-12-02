@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildGostOverlay, type OverlayPrimitive } from '../plotter/gostDimensions';
 import { writableArea, type SecondPageSettings, type SheetGeometry } from '../plotter/sheetGeometry';
 import { buildPlayback, sampleAt, type Playback, type StrokeLike, type XY } from '../plotter/trajectoryPlayback';
+import { Select } from "../components/ui/Select";
 
 const SPEEDS = [1, 5, 20];
 const BACKGROUND = '#17181b';
@@ -363,13 +364,13 @@ export function TrajectoryPlayer({ geometry, strokes, showGost, showTravel = tru
         />
         <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           Скорость
-          <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+          <Select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
             {SPEEDS.map((value) => (
               <option key={value} value={value}>
                 {value}×
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
       <div style={{ fontSize: 12, opacity: 0.85 }}>

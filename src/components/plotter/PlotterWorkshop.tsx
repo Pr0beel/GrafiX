@@ -29,6 +29,7 @@ import { downloadFile } from "../../lib/files";
 import { plural } from "../../lib/plural";
 import { withoutConnectBlocker } from "../../plotter/preflight";
 import { formatNominalDuration, timingExplanation } from "./PlotterFooter";
+import { Select } from "../../components/ui/Select";
 
 const STORAGE_KEY = "openhand.workshop.v1";
 const EMPTY = { name: "Новый рисунок", strokes: [] as Stroke[], objects: [] as SceneObject[], paperRotated: false };
@@ -70,6 +71,13 @@ function Numeric({
       />
     </label>
   );
+}
+
+const PAPER_FORMATS: [string, number, number][] = [["A3", 297, 420], ["A4", 210, 297], ["A5", 148, 210], ["A6", 105, 148], ["Letter", 216, 279]];
+function paperFormatName(width: number, height: number) {
+  const hit = PAPER_FORMATS.find(([, w, h]) =>
+    (Math.abs(width - w) <= 1 && Math.abs(height - h) <= 1) || (Math.abs(width - h) <= 1 && Math.abs(height - w) <= 1));
+  return hit ? `${hit[0]} · ` : "";
 }
 
 export default function PlotterWorkshop({
@@ -317,12 +325,12 @@ export default function PlotterWorkshop({
               <div className="workshop-shape-form">
                 <label className="workshop-field">
                   <span>Фигура</span>
-                  <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <Select value={kind} onChange={(e) => setKind(e.target.value)}>
                     <option value="rectangle">Прямоугольник</option>
                     <option value="ellipse">Эллипс</option>
                     <option value="triangle">Треугольник</option>
                     <option value="line">Линия</option>
-                  </select>
+                  </Select>
                 </label>
                 <div className="workshop-pair">
                   <Numeric label="Ширина, мм" value={width} set={setWidth} min={0.1} max={2000} />
@@ -393,16 +401,21 @@ export default function PlotterWorkshop({
               </p>
             </section>
           </fieldset>
-          <div className="oh-inspector-footer">
-            <button
-              className="oh-button is-quiet is-danger"
-              type="button"
-              disabled={!document.strokes.length || locked}
-              onClick={() => void attempt(()=>commitObjects([]))}
-            >
-              Очистить рисунок
-            </button>
-          </div>
+          {document.objects.length > 0 && (
+            <div className="oh-inspector-footer">
+              <button
+                className="oh-button is-danger-outline"
+                type="button"
+                disabled={locked}
+                onClick={() => {
+                  if (window.confirm("Удалить все объекты с листа? Действие можно отменить кнопкой «Отменить».")) void attempt(()=>commitObjects([]));
+                }}
+              >
+                <Icon name="scene-delete" />
+                <span>Очистить лист</span>
+              </button>
+            </div>
+          )}
         </aside>
         {!inspectorCollapsed && <PanelResizeHandle side="left" width={panelWidth} onChange={setPanelWidth} />}
         <main className="workshop-main">
@@ -466,6 +479,13 @@ export default function PlotterWorkshop({
                 open(e.dataTransfer.files[0]);
               }}
             >
+              {!document.objects.length && (
+                <div className="workshop-empty-hint" aria-hidden="true">
+                  <Icon name="image" />
+                  <strong>Лист пуст</strong>
+                  <span>Перетащите картинку сюда или добавьте фигуру в панели слева</span>
+                </div>
+              )}
               <SceneCanvas objects={document.objects} selected={selected} onSelect={setSelected}
                 onCommit={objects=>void attempt(()=>commitObjects(objects))} tool={tool} setTool={setTool} locked={locked}
                 width={paperWidth} height={paperHeight} fitRequest={fitRequest} zoom={zoom} onZoom={setZoom}
@@ -474,14 +494,16 @@ export default function PlotterWorkshop({
             </div>
           )}
           <footer className="oh-statusbar" aria-label="Сводка рисунка">
-            <span>Лист {paperWidth} × {paperHeight} мм</span>
-            <span>Рисунок {box.width.toFixed(1)} × {box.height.toFixed(1)} мм</span>
-            <span title="Непрерывные проходы с опущенным пером; каждый может состоять из множества отрезков.">
-              {plural(document.strokes.length, "проход", "прохода", "проходов")}
-            </span>
-            <span title="Суммарная длина линий с опущенным пером">
-              {(job.drawDistance / 1000).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} м пером
-            </span>
+            <span>Лист {paperFormatName(paperWidth, paperHeight)}{paperWidth} × {paperHeight} мм</span>
+            {document.strokes.length > 0 && <>
+              <span>Рисунок {box.width.toFixed(1)} × {box.height.toFixed(1)} мм</span>
+              <span title="Непрерывные проходы с опущенным пером; каждый может состоять из множества отрезков.">
+                {plural(document.strokes.length, "проход", "прохода", "проходов")}
+              </span>
+              <span title="Суммарная длина линий с опущенным пером">
+                {(job.drawDistance / 1000).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} м пером
+              </span>
+            </>}
             {document.strokes.length > 0 && <span title={timingExplanation}>{formatNominalDuration(job.estimatedSeconds)}</span>}
             <span className="oh-spacer" />
             <label className="workshop-check">
@@ -494,6 +516,12 @@ export default function PlotterWorkshop({
           <div className="oh-toolbar inspector-header">
             <h2 className="oh-panel-title">Запись рисунка</h2>
           </div>
+          {!running && !document.objects.length ? (
+            <div className="oh-inspector-body recording-empty">
+              <p><strong>Сначала добавьте объект</strong></p>
+              <p className="oh-note">Добавьте изображение, фигуру или штрихи из документа — настройки записи появятся здесь.</p>
+            </div>
+          ) : (
           <div className="oh-inspector-body">
             {running && (
               <section className="oh-group recording-progress" aria-label="Ход записи">
@@ -559,13 +587,14 @@ export default function PlotterWorkshop({
               </pre>
             </details>
           </div>
+          )}
           <div className="oh-inspector-footer recording-footer">
             {!running && (
               <button
                 className="oh-button is-primary"
                 type="button"
-                data-plotter-motion="" disabled={!canRun}
-                title={!connected ? "Сначала подключите плоттер" : undefined}
+                data-plotter-motion="" disabled={!canRun || !document.objects.length}
+                title={!document.objects.length ? "Сначала добавьте объект" : !connected ? "Подключите плоттер, чтобы начать запись" : undefined}
                 onClick={() =>
                   void attempt(() =>
                     recovery.available

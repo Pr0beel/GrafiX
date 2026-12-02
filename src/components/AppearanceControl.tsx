@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Select } from "../components/ui/Select";
 
 export function readAppearance() {
   try {
@@ -20,7 +21,7 @@ export default function AppearanceControl() {
     return () => window.removeEventListener("openhand:appearance", sync);
   }, []);
   return (
-    <select
+    <Select
       className="appearance-control"
       aria-label="Оформление интерфейса"
       title="Оформление интерфейса"
@@ -41,6 +42,6 @@ export default function AppearanceControl() {
       <option value="system">Как в системе</option>
       <option value="light">Светлая тема</option>
       <option value="dark">Тёмная тема</option>
-    </select>
+    </Select>
   );
 }

@@ -5,6 +5,21 @@ import PenSetupPanel from "./PenSetupPanel";
 import { emitPlotterMotion } from "./motionEvents";
 import { MAX_REQUESTED_PEN_SPEED_MM_MIN } from "../../plotter/penLift";
 import "../../styles/plotter-device.css";
+import { Select } from "../../components/ui/Select";
+
+function AutosaveBadge({ value }: { value: unknown }) {
+  const key = JSON.stringify(value);
+  const previous = useRef(key);
+  const [state, setState] = useState<"saved" | "saving">("saved");
+  useEffect(() => {
+    if (previous.current === key) return undefined;
+    previous.current = key;
+    setState("saving");
+    const timer = window.setTimeout(() => setState("saved"), 700);
+    return () => window.clearTimeout(timer);
+  }, [key]);
+  return <span className={`device-autosave is-${state}`} role="status" aria-live="polite">{state === "saving" ? "Сохранение…" : "Сохранено"}</span>;
+}
 
 function NumberSetting({ label, value, onChange, min, max, disabled = false, onTest, testLabel, testDisabled, description, unit }: any) {
   const [draft, setDraft] = useState(String(value));
@@ -17,10 +32,10 @@ function NumberSetting({ label, value, onChange, min, max, disabled = false, onT
     if (parsed !== value) onChange(parsed);
     return parsed;
   };
-  const field = <label className="device-number"><span className="device-number-label">{label}{description && <small>{description}</small>}</span>
+  const field = <label className="device-number"><span className="device-number-label">{label}<small>{description ? `${description} · ` : ""}допустимо {min}…{max}{unit ? ` ${unit}` : ""}</small></span>
     <span className="device-number-value"><input type="text" inputMode="decimal" aria-label={label} aria-invalid={!valid}
       value={draft} disabled={disabled} onChange={e => setDraft(e.target.value)} onBlur={commit}
-      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} />{unit && <span className="device-unit">{unit}</span>}</span>
+      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /><span className="device-unit">{unit ?? "ед."}</span></span>
   </label>;
   return onTest ? <div className="device-position-row">
     {field}
@@ -76,8 +91,11 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
   return <main className="device-page" aria-label="Общие настройки плоттера">
     <div className="device-layout">
     <div className="device-content">
-    <div className="oh-tabs device-subtabs" role="tablist" aria-label="Разделы плоттера">
-      {SUBTABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={subTab === id} onClick={() => chooseSubTab(id)}>{label}</button>)}
+    <div className="device-tabbar">
+    <div className="oh-segmented device-subtabs" role="tablist" aria-label="Разделы плоттера">
+      {SUBTABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={subTab === id} aria-pressed={subTab === id} onClick={() => chooseSubTab(id)}>{label}</button>)}
+    </div>
+    <AutosaveBadge value={config} />
     </div>
     {workspace.error && <p className="plotter-error" role="alert">{workspace.error}</p>}
     <div className="device-configuration settings-panel">
@@ -101,12 +119,12 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
               <NumberSetting label="Перо опущено, ед." value={config.penDown} min={0} max={32767} disabled={locked} onChange={(v: number) => set("penDown", v)} />
             </details>
           </> : <>
-            <NumberSetting label="Перо поднято" description="Перемещение над бумагой" unit={stepper ? "мм" : undefined} value={stepper ? config.zUp : config.penUp}
+            <NumberSetting label="Перо поднято" description="Перемещение над бумагой" unit={stepper ? "мм" : config.profile === "marlin" ? "°" : "ед."} value={stepper ? config.zUp : config.penUp}
             min={stepper ? -50 : 0} max={stepper ? 50 : config.profile === "marlin" ? 180 : 32767}
             disabled={locked} onChange={(v: number) => set(stepper ? "zUp" : "penUp", v)}
             testLabel="Проверить ↑" testDisabled={!canMove || (stepper && (!workspace.penReferenceConfirmed || workspace.penSetupPosition === null))}
             onTest={(v: number) => { emitPlotterMotion({ type: "pen", down: false }); return execute(() => workspace.pen(true, v)); }} />
-            <NumberSetting label="Перо опущено" description="Положение для письма" unit={stepper ? "мм" : undefined} value={stepper ? config.zDown : config.penDown}
+            <NumberSetting label="Перо опущено" description="Положение для письма" unit={stepper ? "мм" : config.profile === "marlin" ? "°" : "ед."} value={stepper ? config.zDown : config.penDown}
             min={stepper ? -50 : 0} max={stepper ? 50 : config.profile === "marlin" ? 180 : 32767}
             disabled={locked} onChange={(v: number) => set(stepper ? "zDown" : "penDown", v)}
             testLabel="Проверить ↓" testDisabled={!canMove || (stepper && (!workspace.penReferenceConfirmed || workspace.penSetupPosition === null))}
@@ -115,14 +133,14 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
         </>}
         <div className="device-subsection device-advanced"><h3>Механизм и точная настройка</h3>
           <label className="device-number"><span>Механизм подъёма</span>
-            <select value={config.penMode} disabled={locked || config.profile === "ebb"} onChange={e => set("penMode", e.target.value)}>
+            <Select value={config.penMode} disabled={locked || config.profile === "ebb"} onChange={e => set("penMode", e.target.value)}>
               <option value="stepper">Шаговый двигатель · Z</option><option value="servo">Сервопривод</option>
               {config.profile === "marlin" && <option value="estepper">Шаговый двигатель · E</option>}
               {config.profile === "grbl" && <option value="laser">Лазер / PWM</option>}
-            </select>
+            </Select>
           </label>
           {stepper && <>
-            <label className="device-number"><span>Направление подъёма</span><select value={config.zUpDirection} disabled={locked} onChange={e => set("zUpDirection", Number(e.target.value))}><option value={-1}>К уменьшению Z/E</option><option value={1}>К увеличению Z/E</option></select></label>
+            <label className="device-number"><span>Направление подъёма</span><Select value={config.zUpDirection} disabled={locked} onChange={e => set("zUpDirection", Number(e.target.value))}><option value={-1}>К уменьшению Z/E</option><option value={1}>К увеличению Z/E</option></Select></label>
             {config.profile === "grbl" && <p>Параметры удержания моторов в плате автоматически не меняются.</p>}
             <NumberSetting label="Скорость пера, мм/мин" description="Значения выше 3000 ускоряют подъём пера. Проверьте короткий ход: на высокой скорости возможны пропуски шагов." value={config.zSpeed} min={1} max={MAX_REQUESTED_PEN_SPEED_MM_MIN} disabled={locked} onChange={(v: number) => set("zSpeed", v)} />
 

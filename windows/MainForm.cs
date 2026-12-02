@@ -566,15 +566,12 @@ internal sealed class MainForm : Form, IMessageFilter
                 sizeof(int));
         }
 
-        var captionColor = dark
-            ? ColorTranslator.ToWin32(Color.FromArgb(27, 27, 27))
-            : DwmColorDefault;
-        var textColor = dark
-            ? ColorTranslator.ToWin32(Color.FromArgb(252, 252, 252))
-            : DwmColorDefault;
-        var borderColor = dark
-            ? ColorTranslator.ToWin32(Color.FromArgb(27, 27, 27))
-            : DwmColorDefault;
+        // Системная полоса окрашивается в цвет шапки приложения (#17181B), а её заголовок скрывается:
+        // название и логотип OpenHand уже есть в самой шапке, поэтому две надписи друг под другом не нужны.
+        var headerColor = ColorTranslator.ToWin32(Color.FromArgb(23, 24, 27));
+        var captionColor = dark ? headerColor : DwmColorDefault;
+        var textColor = dark ? headerColor : DwmColorDefault;
+        var borderColor = dark ? headerColor : DwmColorDefault;
 
         DwmSetWindowAttribute(
             Handle,

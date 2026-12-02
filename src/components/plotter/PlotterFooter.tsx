@@ -7,6 +7,7 @@ import PlotterManualStart from "./PlotterManualStart";
 import Icon from "../Icon";
 import { withoutConnectBlocker } from "../../plotter/preflight";
 import { plural } from "../../lib/plural";
+import { Select } from "../../components/ui/Select";
 
 export function formatDuration(seconds: number) {
   if (!Number.isFinite(seconds)) return "—";
@@ -95,7 +96,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
         {!running && (
           <section className="oh-group oh-step">
             <h3 className="oh-group-title"><span className="oh-step-number" aria-hidden="true">1</span>Какие листы записать</h3>
-            <select
+            <Select
               className="oh-select"
               aria-label="Какие листы записать"
               value={config.profile === "ebb" ? "current" : scope}
@@ -107,7 +108,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
               <option value="remaining">
                 С текущего до конца · {plural(remainingSheets, "лист", "листа", "листов")}
               </option>
-            </select>
+            </Select>
           </section>
         )}
 
@@ -149,7 +150,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
                       : "Предпросмотр движения"}
                 </span>
               </button>
-              <select
+              <Select
                 className="oh-select is-compact"
                 value={playback.speed}
                 aria-label="Скорость воспроизведения"
@@ -159,7 +160,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
                 <option value="4">4×</option>
                 <option value="8">8×</option>
                 <option value="16">16×</option>
-              </select>
+              </Select>
               {playback.progress > 0.001 && playback.progress < 0.999 && (
                 <button className="oh-link-button" type="button" disabled={!job.strokes?.length} onClick={playback.reset}>
                   Сначала · {Math.round(playback.progress * 100)}%

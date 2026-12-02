@@ -17,6 +17,7 @@ import PlotterDevicePage from "./components/plotter/PlotterDevicePage";
 import PlotterFooter from "./components/plotter/PlotterFooter";
 import AppHeader from "./components/shell/AppHeader";
 import WelcomeScreen, { readSkipWelcome } from "./components/WelcomeScreen";
+import { loadRecent, rememberDoc, titleFromText, type RecentDoc } from "./lib/recentDocs";
 import MenuButton from "./components/shell/MenuButton";
 import Icon from "./components/Icon";
 import { TrajectoryPlayer } from "./components/TrajectoryPlayer";
@@ -63,6 +64,8 @@ export default function App({ active = true }: { active?: boolean }) {
     }
   });
   const [welcomeOpen, setWelcomeOpen] = useState(() => !readSkipWelcome());
+  const [docName, setDocName] = useState<string | null>(null);
+  const [recentDocs, setRecentDocs] = useState<RecentDoc[]>(loadRecent);
   const [markdown, setMarkdown] = useState(() =>
     loadStoredText(STORAGE_KEYS.markdown, SAMPLE_MARKDOWN),
   );
@@ -595,6 +598,7 @@ export default function App({ active = true }: { active?: boolean }) {
     const file = event.target.files?.[0];
     if (!file) return;
     const contents = await file.text();
+    setDocName(file.name);
     if (file.name.toLowerCase().endsWith(".tex")) {
       setTexSource(contents);
       setSourceMode("tex");
@@ -880,6 +884,18 @@ export default function App({ active = true }: { active?: boolean }) {
     { label: "Тема: тёмная", onSelect: () => setAppearance("dark") },
     { label: "Связаться с разработчиком", onSelect: () => nativeCommand("contact") },
   ];
+  const currentText = (sourceMode === "tex" ? texSource : markdown) || "";
+  const currentIsSample = currentText === (sourceMode === "tex" ? SAMPLE_TEX : SAMPLE_MARKDOWN);
+  const currentTitle = docName ?? titleFromText(currentText);
+  useEffect(() => {
+    if (currentIsSample || !currentText.trim()) return undefined;
+    const timer = window.setTimeout(() => setRecentDocs(rememberDoc(currentTitle, sourceMode as "markdown" | "tex", currentText)), 1500);
+    return () => window.clearTimeout(timer);
+  }, [currentIsSample, currentText, currentTitle, sourceMode]);
+  const goDocument = () => {
+    setWelcomeOpen(false);
+    window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "document" }));
+  };
   const documentActions = workspaceMode === "document" && (
     <>
       <MenuButton
@@ -948,20 +964,25 @@ export default function App({ active = true }: { active?: boolean }) {
       <style>{`@page { size: ${metrics.width}px ${metrics.height}px; margin: 0; }`}</style>
       <WelcomeScreen
         open={welcomeOpen}
-        hasDocument={(() => {
-          const text = (sourceMode === "tex" ? texSource : markdown) || "";
-          const sample = sourceMode === "tex" ? SAMPLE_TEX : SAMPLE_MARKDOWN;
-          return text.trim().length > 0 && text !== sample;
-        })()}
-        plotterWorkspace={plotterWorkspace}
-        plotterStatus={plotterWorkspace.plotter.status}
-        onStart={() => {
-          setWelcomeOpen(false);
-          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "document" }));
+        lastTitle={currentText.trim().length > 0 && !currentIsSample ? currentTitle : ""}
+        recent={recentDocs}
+        onStart={goDocument}
+        onNew={() => {
+          if (!currentIsSample && currentText.trim()) setRecentDocs(rememberDoc(currentTitle, sourceMode as "markdown" | "tex", currentText));
+          setMarkdown("");
+          setSourceMode("markdown");
+          setDocName(null);
+          goDocument();
+        }}
+        onOpenRecent={(doc) => {
+          if (doc.mode === "tex") setTexSource(doc.text);
+          else setMarkdown(doc.text);
+          setSourceMode(doc.mode);
+          setDocName(doc.title);
+          goDocument();
         }}
         onOpenFile={() => {
-          setWelcomeOpen(false);
-          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "document" }));
+          goDocument();
           sourceImportRef.current?.click();
         }}
         onWorkshop={() => {

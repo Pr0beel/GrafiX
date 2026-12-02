@@ -1,5 +1,6 @@
+import EditorMirror from "./EditorMirror";
 import DOMPurify from "dompurify";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon";
 import MenuButton from "../shell/MenuButton";
@@ -266,6 +267,7 @@ export default function EditorPanel({
 }: EditorPanelProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   const expandedRef = useRef(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
   const svgInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const tableInputRef = useRef(null);
@@ -467,15 +469,21 @@ export default function EditorPanel({
 
   return (
     <section className="editor-panel panel" inert={locked}>
-      <textarea
-        ref={textareaRef}
-        className="markdown-editor"
-        value={activeSource}
-        spellCheck={sourceMode === "markdown"}
-        onChange={(event) => setActiveSource(event.target.value)}
-        onKeyDown={handleEditorKeyDown}
-        aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
-      />
+      <div className="editor-surface">
+        <EditorMirror ref={mirrorRef} value={activeSource} mode={sourceMode === "tex" ? "tex" : "markdown"} />
+        <textarea
+          ref={textareaRef}
+          className="markdown-editor"
+          value={activeSource}
+          spellCheck={sourceMode === "markdown"}
+          onChange={(event) => setActiveSource(event.target.value)}
+          onKeyDown={handleEditorKeyDown}
+          onScroll={(event) => {
+            if (mirrorRef.current) mirrorRef.current.style.transform = `translateY(${-event.currentTarget.scrollTop}px)`;
+          }}
+          aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
+        />
+      </div>
       <footer className="oh-statusbar editor-footer">
         <div
           className="oh-segmented"
@@ -589,7 +597,7 @@ export default function EditorPanel({
                 </div>
                 <div className="expanded-editor-header-actions">
                   <div
-                    className="source-tabs"
+                    className="oh-segmented source-tabs"
                     role="tablist"
                     aria-label="Формат большого редактора"
                   >
@@ -597,7 +605,7 @@ export default function EditorPanel({
                       type="button"
                       role="tab"
                       aria-selected={sourceMode === "markdown"}
-                      className={sourceMode === "markdown" ? "active" : ""}
+                      aria-pressed={sourceMode === "markdown"}
                       onClick={() => setSourceMode("markdown")}
                     >
                       Markdown
@@ -606,7 +614,7 @@ export default function EditorPanel({
                       type="button"
                       role="tab"
                       aria-selected={sourceMode === "tex"}
-                      className={sourceMode === "tex" ? "active" : ""}
+                      aria-pressed={sourceMode === "tex"}
                       onClick={() => setSourceMode("tex")}
                     >
                       TeX
@@ -630,17 +638,21 @@ export default function EditorPanel({
                   aria-label="Форматирование"
                 >
                   {(sourceMode === "tex" ? TEX_TOOLS : MARKDOWN_TOOLS).map(
-                    (tool) => (
-                      <button
-                        key={tool.title}
-                        type="button"
-                        className={tool.className || ""}
-                        onClick={() => updateSelection(tool)}
-                        title={tool.title}
-                        aria-label={tool.title}
-                      >
-                        {tool.label}
-                      </button>
+                    (tool, index) => (
+                      <Fragment key={tool.title}>
+                        {(sourceMode === "tex" ? [1, 4] : [2, 6, 11]).includes(index) && (
+                          <span className="editor-tool-sep" aria-hidden="true" />
+                        )}
+                        <button
+                          type="button"
+                          className={tool.className || ""}
+                          onClick={() => updateSelection(tool)}
+                          title={tool.title}
+                          aria-label={tool.title}
+                        >
+                          {tool.label}
+                        </button>
+                      </Fragment>
                     ),
                   )}
                 </div>

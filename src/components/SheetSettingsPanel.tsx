@@ -12,6 +12,7 @@ import {
   type SheetGeometry,
 } from '../plotter/sheetGeometry';
 import { DEFAULT_STUDIO_SETTINGS, type StudioSettings } from '../lib/sheetSettingsStore';
+import { Select } from "../components/ui/Select";
 
 const fieldStyle: CSSProperties = { display: 'grid', gap: 2, fontSize: 13 };
 const gridStyle: CSSProperties = { display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' };
@@ -92,10 +93,10 @@ export function SheetSettingsPanel({ settings, onChange }: SheetSettingsPanelPro
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <label style={checkStyle}>
             Единицы
-            <select value={unit} onChange={(event) => onChange({ ...settings, unit: event.target.value === 'cm' ? 'cm' : 'mm' })}>
+            <Select value={unit} onChange={(event) => onChange({ ...settings, unit: event.target.value === 'cm' ? 'cm' : 'mm' })}>
               <option value='mm'>мм</option>
               <option value='cm'>см</option>
-            </select>
+            </Select>
           </label>
           <button type='button' onClick={() => setGeometry({ widthMm: 210, heightMm: 297 })}>
             A4
@@ -184,19 +185,19 @@ export function SheetSettingsPanel({ settings, onChange }: SheetSettingsPanelPro
           <NumberField label='Масштаб шрифта (×)' value={s.fontScale} onCommit={(v) => setSecond({ fontScale: v })} />
           <label style={fieldStyle}>
             <span>Масштаб применяется ко</span>
-            <select value={s.scaledPage} onChange={(event) => setSecond({ scaledPage: event.target.value === '1' ? 1 : 2 })}>
+            <Select value={s.scaledPage} onChange={(event) => setSecond({ scaledPage: event.target.value === '1' ? 1 : 2 })}>
               <option value='2'>второй странице</option>
               <option value='1'>первой странице (обратный сценарий)</option>
-            </select>
+            </Select>
           </label>
           <label style={fieldStyle}>
             <span>Поворот листа</span>
-            <select value={s.rotationDeg} onChange={(event) => setSecond({ rotationDeg: Number(event.target.value) as QuarterTurn })}>
+            <Select value={s.rotationDeg} onChange={(event) => setSecond({ rotationDeg: Number(event.target.value) as QuarterTurn })}>
               <option value={0}>0°</option>
               <option value={90}>90°</option>
               <option value={180}>180°</option>
               <option value={270}>270°</option>
-            </select>
+            </Select>
           </label>
           <LengthField label='Смещение X' valueMm={s.offsetXMm} unit={unit} onCommit={(v) => setSecond({ offsetXMm: v })} />
           <LengthField label='Смещение Y' valueMm={s.offsetYMm} unit={unit} onCommit={(v) => setSecond({ offsetYMm: v })} />

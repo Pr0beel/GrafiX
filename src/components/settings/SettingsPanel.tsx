@@ -12,6 +12,7 @@ import { SheetControls } from "../SheetControls";
 import { useId, useState } from "react";
 import Icon from "../Icon";
 import MenuButton from "../shell/MenuButton";
+import { Select } from "../../components/ui/Select";
 
 const TABS = [
   ["text", "Текст"],
@@ -98,6 +99,11 @@ export default function SettingsPanel({
     }
   };
 
+  const confirmReset = () => {
+    if (window.confirm("Вернуть все настройки документа (шрифт, лист, почерк, интервалы) к значениям по умолчанию? Текст документа не изменится."))
+      resetSettings();
+  };
+
   const structureControl = (control) => (
     <RangeControl
       key={control.key}
@@ -127,7 +133,7 @@ export default function SettingsPanel({
         <label className="oh-inline-label" htmlFor={presetId}>
           Пресет
         </label>
-        <select
+        <Select
           id={presetId}
           className="oh-select"
           value={activePreset}
@@ -137,7 +143,7 @@ export default function SettingsPanel({
           {Object.keys(presets).map((name) => (
             <option key={name}>{name}</option>
           ))}
-        </select>
+        </Select>
         <MenuButton
           iconOnly
           icon="more"
@@ -146,7 +152,7 @@ export default function SettingsPanel({
           items={[
             { label: "Сохранить текущий", onSelect: savePreset, disabled: !activePreset },
             { label: "Сохранить как новый…", onSelect: savePreset },
-            { label: "Сбросить", onSelect: resetSettings },
+            { label: "Сбросить все настройки…", onSelect: confirmReset, danger: true },
             { label: "Удалить пресет", onSelect: deletePreset, disabled: !activePreset, danger: true },
             { label: "Экспорт настроек в JSON", onSelect: exportSettings },
             { label: "Импорт настроек из JSON…", onSelect: importSettings },
@@ -161,7 +167,7 @@ export default function SettingsPanel({
           <Icon name="close" />
         </button>
       </div>
-      <div className="oh-tabs" role="tablist" aria-label="Группы настроек">
+      <div className="oh-segmented settings-tabs" role="tablist" aria-label="Группы настроек">
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -169,6 +175,7 @@ export default function SettingsPanel({
             type="button"
             role="tab"
             aria-selected={tab === id}
+            aria-pressed={tab === id}
             aria-controls={`${tabsId}-panel`}
             onClick={() => chooseTab(id)}
           >
@@ -237,7 +244,7 @@ export default function SettingsPanel({
             <section className="oh-group">
               <h3 className="oh-group-title">Формат</h3>
               <div className="page-format-row oh-format-row">
-                <select
+                <Select
                   className="oh-select"
                   value={settings.pageSize}
                   onChange={(event) => updatePageSize(event.target.value)}
@@ -248,7 +255,7 @@ export default function SettingsPanel({
                       {page.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <div className="oh-segmented" role="group" aria-label="Ориентация">
                   <button
                     type="button"
@@ -299,7 +306,7 @@ export default function SettingsPanel({
           <>
             <section className="oh-group">
               <label className="oh-group-title" htmlFor={`${tabsId}-profile`}>Профиль автора</label>
-              <select
+              <Select
                 id={`${tabsId}-profile`}
                 className="oh-select"
                 value={settings.handwritingProfile}
@@ -311,7 +318,7 @@ export default function SettingsPanel({
                     {profile.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </section>
             <section className="oh-group">
               <h3 className="oh-group-title">Основное</h3>
@@ -530,12 +537,16 @@ export default function SettingsPanel({
             </details>
           </>
         )}
-      </div>
-      <div className="oh-inspector-footer">
-        <button className="oh-button is-quiet" type="button" onClick={resetSettings}>
-          <Icon name="reset" />
-          <span>Сбросить настройки</span>
-        </button>
+        <section className="settings-reset">
+          <div>
+            <strong>Сброс настроек</strong>
+            <small>Вернёт шрифт, лист, интервалы и параметры почерка к значениям по умолчанию. Текст документа и пресеты не затрагиваются.</small>
+          </div>
+          <button className="oh-button is-danger-outline" type="button" onClick={confirmReset}>
+            <Icon name="reset" />
+            <span>Сбросить настройки документа</span>
+          </button>
+        </section>
       </div>
     </aside>
   );

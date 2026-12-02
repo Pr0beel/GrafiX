@@ -403,6 +403,10 @@ struct OpenHandWebView: NSViewRepresentable {
         @objc func windowReady(_ notification: Notification) {
             guard let window = webView?.window, notification.object as? NSWindow === window else { return }
             attachCloseGuard(to: window)
+            // Системная полоса сливается с шапкой приложения: без второго заголовка «OpenHand».
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor(red: 23 / 255, green: 24 / 255, blue: 27 / 255, alpha: 1)
         }
 
         func attachCloseGuard(to window: NSWindow) { closeGuard.install(on: window) }

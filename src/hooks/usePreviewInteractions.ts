@@ -204,11 +204,12 @@ export function usePreviewInteractions({
     const frame = requestAnimationFrame(() => {
       const firstPage = viewport.querySelector(".page-shell");
       if (!firstPage) return;
-      viewport.scrollLeft = Math.max(
-        0,
-        firstPage.offsetLeft -
-          (viewport.clientWidth - firstPage.offsetWidth) / 2,
-      );
+      // Лист шире области просмотра: показываем его левый край, а не середину.
+      // Лист, который помещается, центрируется самим холстом (justify-content: safe center).
+      const fits = firstPage.offsetWidth + 48 <= viewport.clientWidth;
+      viewport.scrollLeft = fits
+        ? Math.max(0, firstPage.offsetLeft - (viewport.clientWidth - firstPage.offsetWidth) / 2)
+        : Math.max(0, firstPage.offsetLeft - 24);
       const topGap =
         firstPage.offsetHeight < viewport.clientHeight
           ? Math.min(100, (viewport.clientHeight - firstPage.offsetHeight) / 2)
