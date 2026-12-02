@@ -281,7 +281,7 @@ export default function PreviewPanel({
                 }}
               >
                 <article
-                  className={`paper ${plotterMode && !manualEditing ? "trajectory-paper" : ""} ${manualEditing ? "manual-editing" : ""} ${settings.ruledPaper || settings.pageSize.startsWith("Notebook") ? "ruled" : ""} ${settings.pageSize.startsWith("Notebook") ? "notebook-paper" : ""} ${settings.pageSize === "NotebookSpread" ? "notebook-spread" : ""} ${settings.pageSize === "Notebook" ? (index % 2 === 0 ? "notebook-right-page" : "notebook-left-page") : ""}`}
+                  className={`paper ${plotterMode ? "trajectory-paper" : ""} ${manualEditing ? "manual-editing" : ""} ${settings.ruledPaper || settings.pageSize.startsWith("Notebook") ? "ruled" : ""} ${settings.pageSize.startsWith("Notebook") ? "notebook-paper" : ""} ${settings.pageSize === "NotebookSpread" ? "notebook-spread" : ""} ${settings.pageSize === "Notebook" ? (index % 2 === 0 ? "notebook-right-page" : "notebook-left-page") : ""}`}
                   style={{
                     width: metrics.width,
                     height: metrics.height,
@@ -297,8 +297,8 @@ export default function PreviewPanel({
                     "--rule-size": `${settings.fontSize * settings.lineHeight}px`,
                   }}
                 >
-                  {settings.paperTexture && (!plotterMode || manualEditing) && <div className="paper-grain" aria-hidden="true" />}
-                  {plotterMode && !manualEditing ? (
+                  {settings.paperTexture && !plotterMode && <div className="paper-grain" aria-hidden="true" />}
+                  {plotterMode && (
                     <>
                       <PlotterPaper
                         layout={plotterWorkspace.layouts[index]}
@@ -321,7 +321,8 @@ export default function PreviewPanel({
                         <div className="calc-bar" role="progressbar" aria-label="Пересчёт листа" />
                       )}
                     </>
-                  ) : (
+                  )}
+                  {(!plotterMode || manualEditing) && (
                     <>
                       <ManualPageContent
                         blocks={manualPages[firstPageIndex] || []}
@@ -333,6 +334,7 @@ export default function PreviewPanel({
                         onUpdate={onUpdateManualBlock}
                         onCommit={onCommitManualBlock}
                         onMeasure={onMeasureManualBlocks}
+                        ghost={plotterMode}
                         contentStyle={{
                           top: writingStartY(settings, metrics.height, firstPageIndex),
                           left,
@@ -357,6 +359,7 @@ export default function PreviewPanel({
                           onUpdate={onUpdateManualBlock}
                           onCommit={onCommitManualBlock}
                           onMeasure={onMeasureManualBlocks}
+                          ghost={plotterMode}
                           contentStyle={{
                             top: writingStartY(settings, metrics.height, firstPageIndex + 1),
                             left: notebookColumn(settings, metrics.width, "right").left,

@@ -112,6 +112,7 @@ export function pageSettingsToMillimeters(
       fontSize: settings.fontSize * PX_TO_MM,
       lineHeight: notebookLinePitchPx(settings.fontSize, settings.lineHeight) * PX_TO_MM,
       ruleStep: NOTEBOOK_CELL_MM,
+      spreadSide,
     };
   }
   const pageMargin = evenPage ? settings.marginLeftEven : settings.marginLeft;
@@ -433,6 +434,13 @@ export async function layoutText(
   // Раздельные буквы: никаких связок, выводных и хвостовых штрихов.
   const separate = Boolean(config.separateLetters);
   const gapWidth = Number(config.centerGapMm) > 0 ? Number(config.centerGapMm) : 0;
+  // Разворот тетради: каждая страница — своя колонка, поэтому разрыв по сгибу отодвигает края колонок от корешка.
+  if (gapWidth > 0 && page.spreadSide) {
+    // Разрыв добавляется к обычному свободному месту у корешка: половина ширины с каждой стороны сгиба.
+    page = page.spreadSide === "right"
+      ? { ...page, left: page.left + gapWidth / 2 }
+      : { ...page, right: page.right + gapWidth / 2 };
+  }
   const scale = page.fontSize / FONT_EM;
   const spaceWidth = page.fontSize * 0.46;
   // Each space varies with both of its words, so a repeated word is not
@@ -635,7 +643,7 @@ export async function layoutText(
   );
   const maxX = Math.max(page.left + page.fontSize * 3, pageMaxX - rightReserve);
   // Центральный разрыв: пустая полоса по середине листа, текст в неё не заходит (перо переезжает с поднятым пером).
-  const gapZone = gapWidth > 0 && gapWidth < page.pageWidth * 0.9
+  const gapZone = gapWidth > 0 && !page.spreadSide && gapWidth < page.pageWidth * 0.9
     ? { start: page.pageWidth / 2 - gapWidth / 2, end: page.pageWidth / 2 + gapWidth / 2 } : null;
   // A baseline can be inside the page while the actual handwriting extends
   // below it. Reserve space for descenders and handwriting variation before
@@ -647,6 +655,7 @@ export async function layoutText(
   ) - inkDescent;
   let clipped = false;
   let overflowText = "";
+  let tableShrunk = false;
   if (baseline > maxY) {
     return { strokes, missing: [...missing], clipped: true, overflowText: text,
       endBaseline: baseline, trajectoryReport: [] };
@@ -1225,6 +1234,19 @@ export async function layoutText(
           availableHeight / drawing.height,
           preferredScale,
         );
+        // Таблица не должна «сжиматься до помещения»: если она не влезает в остаток колонки, она целиком
+        // переносится на следующую страницу разворота (правую или следующий лист).
+        if (
+          drawing.kind === "table" &&
+          availableHeight / drawing.height < Math.min(availableWidth / drawing.width, preferredScale) * 0.985
+        ) {
+          tableShrunk = true;
+          if (strokes.length > 0) {
+            clipped = true;
+            preserveOverflow(tokenIndex);
+            break;
+          }
+        }
         if (!Number.isFinite(drawingScale) || drawingScale <= 0) {
           clipped = true;
           break;
@@ -1722,7 +1744,7 @@ export async function layoutText(
   closeCallout();
   closeQuote();
 
-  return { strokes, missing: [...missing], clipped, overflowText, endBaseline: baseline, trajectoryReport: [...repetition.values()].map(r => ({ character: r.character, count: r.count, distinct: r.shapes.size, shapes: [...r.shapes] })).sort((a, b) => b.count / b.distinct - a.count / a.distinct) };
+  return { strokes, missing: [...missing], clipped, overflowText, tableShrunk, endBaseline: baseline, trajectoryReport: [...repetition.values()].map(r => ({ character: r.character, count: r.count, distinct: r.shapes.size, shapes: [...r.shapes] })).sort((a, b) => b.count / b.distinct - a.count / a.distinct) };
 }
 
 export async function layoutBlocks(

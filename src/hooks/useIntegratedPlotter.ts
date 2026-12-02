@@ -1,3 +1,5 @@
+import { snapDownToRule } from "../lib/notebookGrid";
+import { createMixedFont } from "../plotter/mixedFont";
 import { assertManualJogAllowed } from "../plotter/manualMotion";
 import { COORDINATE_FRAME_VERSION } from "../plotter/coordinateFrame";
 import { sameXY, textStartPoint, type XYPoint } from "../plotter/textStart";
@@ -71,6 +73,8 @@ export function mechanicsDefaults(profile) {
     letterSpacing: DEFAULT_PLOTTER_CONFIG.letterSpacing,
   };
 }
+
+const PX_TO_MM = 25.4 / 96;
 
 function pageForLogicalIndex(settings, metrics, index) {
   settings = {
@@ -185,9 +189,12 @@ export function useIntegratedPlotter({
   pending = false,
   overrides = null,
   customFontPending = false,
+  forceBlocks = false,
 }) {
   const pageTexts = useStablePageTexts(incomingPageTexts);
   const layoutCache = useRef(new Map());
+  const liveLayoutConfig = useRef<any>(null);
+  const layoutFontRef = useRef<any>(null);
   const layoutCacheFont = useRef(null);
   const [profileStore, setProfileStore] = useState(loadPlotterProfileStore);
   const [font, setFont] = useState(null);
@@ -297,8 +304,101 @@ export function useIntegratedPlotter({
     };
   }, [enabled, fontId, customFont, customFontPending]);
 
+  // Смешивание GFont: к выбранному шрифту подмешиваются начертания шрифтов набора.
+  const mixRatio = settings.fontMixEnabled ? Math.max(0, Math.min(100, Number(settings.fontRandomization) || 0)) / 100 : 0;
+  const mixIdsKey = mixRatio > 0
+    ? (Array.isArray(settings.plotterFontPool) ? settings.plotterFontPool : []).filter((id) => id !== fontId).slice(0, 6).join("|")
+    : "";
+  const [mixFonts, setMixFonts] = useState<any[]>([]);
   useEffect(() => {
-    if (!enabled || !font) return undefined;
+    if (!enabled || !mixIdsKey) { setMixFonts([]); return undefined; }
+    let cancelled = false;
+    Promise.allSettled(mixIdsKey.split("|").map((id) => loadBundledGFont(id))).then((results) => {
+      if (cancelled) return;
+      setMixFonts(results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])));
+    });
+    return () => { cancelled = true; };
+  }, [enabled, mixIdsKey]);
+  const layoutFont = useMemo(
+    () => (font && mixFonts.length && mixRatio > 0 ? createMixedFont(font, mixFonts, mixRatio) : font),
+    [font, mixFonts, mixRatio],
+  );
+  layoutFontRef.current = layoutFont;
+
+  /**
+   * Рамки блоков для режима «Расставить»: каждый блок раскладывается тем же GFont, что и итоговый текст,
+   * блоки ложатся друг под другом на линии клетки и переходят на следующую страницу, когда не помещаются.
+   * Возвращает { [исходная страница]: { [id блока]: раскладка в px } } только для блоков без своей раскладки.
+   */
+  const measureBlockFrames = useCallback(async (pages: any[][]) => {
+    const f = layoutFontRef.current;
+    if (!f) return {};
+    const config = { ...(liveLayoutConfig.current || previewConfig), workAreaHeight: 0, noWrap: false };
+    const out: Record<number, Record<string, any>> = {};
+    let pageIndex = 0;
+    let top: number | null = null;
+    const inkDescent = (page: any) => page.fontSize * 0.75;
+    for (const [originPage, blocks] of pages.entries()) {
+      for (const [blockIndex, block] of blocks.entries()) {
+        const layout = block.layout;
+        const base = pageForLogicalIndex(settings, metrics, pageIndex);
+        if (layout) {
+          // Блок с собственным положением (его уже двигали) занимает свою страницу и своё место.
+          pageIndex = Number.isFinite(Number(layout.pageIndex)) ? Math.max(0, Math.round(Number(layout.pageIndex))) : pageIndex;
+          const own = pageForLogicalIndex(settings, metrics, pageIndex);
+          top = Math.max(top ?? own.top, own.top + (Number(layout.y || 0) + Number(layout.height || 0)) * PX_TO_MM + own.lineHeight * 0.4);
+          continue;
+        }
+        let page = base;
+        let start = top ?? page.top;
+        // Первая строка блока стоит на линии клетки.
+        const frameTop = (y: number, p: any) =>
+          (Number(p.ruleStep) > 0 ? snapDownToRule(y + p.fontSize, Number(p.ruleStep)) - p.fontSize : y);
+        const measure = async (p: any, y: number) => {
+          const topY = frameTop(y, p);
+          const probe = { ...p, top: topY, bottom: 0, pageHeight: 100000 };
+          const result = await layoutText(block.text || "", f, probe, {
+            ...config,
+            seed: Number(config.seed) + (originPage * 31 + blockIndex) * 1009,
+          });
+          // layoutText ставит строку только если её нижняя часть помещается в блок: нужная высота — до базовой линии
+          // последней строки плюс подвес.
+          let bottom = topY + p.lineHeight;
+          for (const stroke of result.strokes) for (const point of stroke) bottom = Math.max(bottom, point.y + p.fontSize * 0.1);
+          if (Number.isFinite(result.endBaseline)) bottom = Math.max(bottom, result.endBaseline + inkDescent(p) + p.fontSize * 0.05);
+          return { topY, bottom };
+        };
+        let { topY, bottom } = await measure(page, start);
+        const limit = (p: any) => p.pageHeight - (p.bottom || 0) - inkDescent(p);
+        if (bottom > limit(page) && top !== null && top > page.top + page.lineHeight) {
+          pageIndex += 1;
+          page = pageForLogicalIndex(settings, metrics, pageIndex);
+          start = page.top;
+          ({ topY, bottom } = await measure(page, start));
+        }
+        const pxWidth = (page.pageWidth - page.left - page.right) / PX_TO_MM;
+        out[block.originPage ?? originPage] = {
+          ...(out[block.originPage ?? originPage] || {}),
+          [block.id]: {
+            x: 0,
+            y: (topY - page.top) / PX_TO_MM,
+            width: Math.max(36, pxWidth),
+            height: Math.max(24, (bottom - topY) / PX_TO_MM),
+            pageIndex,
+            rotation: 0,
+            align: "left",
+            noWrap: false,
+            dirty: false,
+          },
+        };
+        top = bottom + page.lineHeight * 0.1;
+      }
+    }
+    return out;
+  }, [metrics, previewConfig, settings]);
+
+  useEffect(() => {
+    if (!enabled || !font || !layoutFont) return undefined;
     let cancelled = false;
     setBusy(true);
     setError("");
@@ -334,9 +434,10 @@ export function useIntegratedPlotter({
         lineLife: settings.lineLife,
         ...(overrides || {}),
       };
-      if (layoutCacheFont.current !== font) {
+      liveLayoutConfig.current = layoutConfig;
+      if (layoutCacheFont.current !== layoutFont) {
         layoutCache.current.clear();
-        layoutCacheFont.current = font;
+        layoutCacheFont.current = layoutFont;
       }
       const cache = layoutCache.current;
       const cachedLayout = async (key, compute) => {
@@ -389,7 +490,8 @@ export function useIntegratedPlotter({
       ) {
         if (cancelled) return;
         const blocks = pageBlocks[sourceIndex] || [];
-        const hasIntentionalPlacement = blocks.some(
+        // Режим «Расставить» с GFont: страница строится из блоков, чтобы рамки лежали на том же шрифте, что и текст.
+        const hasIntentionalPlacement = forceBlocks || blocks.some(
           (block) => block.defaultLayout || block.layout?.dirty,
         );
         if (hasIntentionalPlacement) {
@@ -401,7 +503,7 @@ export function useIntegratedPlotter({
           const { entry, computed } = await cachedLayout(
             JSON.stringify(["blocks", blocks, page, layoutConfig]),
             async () => {
-              const result = await layoutBlocks(blocks, font, page, liveConfig);
+              const result = await layoutBlocks(blocks, layoutFont, page, liveConfig);
               return {
                 page,
                 ...result,
@@ -433,7 +535,7 @@ export function useIntegratedPlotter({
               const { entry, computed } = await cachedLayout(
                 JSON.stringify(["text", text, page, pageConfig, lastTry]),
                 async () => {
-                  const result = await layoutBelowStart(text, font, page, {
+                  const result = await layoutBelowStart(text, layoutFont, page, {
                     ...pageConfig,
                     yieldToMain: liveConfig.yieldToMain,
                   });
@@ -472,6 +574,8 @@ export function useIntegratedPlotter({
   }, [
     enabled,
     font,
+    layoutFont,
+    forceBlocks,
     pageTexts,
     pageBlocks,
     metrics,
@@ -1142,6 +1246,7 @@ export function useIntegratedPlotter({
         plotter.sendCommands(createHomingCommands(config), { waitForMotion: true }),
       );
     },
+    measureBlockFrames,
     returnToOrigin: () => safeAction(() => {
       assertDeviceReady();
       penControl.forgetPosition();

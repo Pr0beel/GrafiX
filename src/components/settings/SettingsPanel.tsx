@@ -1,3 +1,4 @@
+import { BUILTIN_GFONT_OPTIONS } from "../../plotter/gfont";
 import { STRUCTURE_CONTROLS } from "../../handwriting/structure";
 import { PAGE_SIZES } from "../../app/config";
 import { fonts } from "../../fonts";
@@ -433,11 +434,13 @@ export default function SettingsPanel({
               {settings.trueHandwriting && (
                 <section className="oh-group">
                   <h3 className="oh-group-title">Усталость к концу страницы</h3>
-                  <Toggle
-                    checked={settings.fatigueEnabled}
-                    onChange={(value) => updateSetting("fatigueEnabled", value)}
-                    label="Изменение письма по странице"
-                  />
+                  <ParamHint kind="fatigue">
+                    <Toggle
+                      checked={settings.fatigueEnabled}
+                      onChange={(value) => updateSetting("fatigueEnabled", value)}
+                      label="Изменение письма по странице"
+                    />
+                  </ParamHint>
                   {settings.fatigueEnabled && (
                     <RangeControl
                       label="Выраженность изменения"
@@ -480,34 +483,66 @@ export default function SettingsPanel({
               )}
               <section className="oh-group">
                 <h3 className="oh-group-title">Шрифты и зерно</h3>
-                <RangeControl
-                  label="Смешивание шрифтов"
-                  value={settings.fontRandomization}
-                  min={0}
-                  max={100}
-                  suffix="%"
-                  onChange={(value) => updateSetting("fontRandomization", value)}
-                  hint="Вероятность замены шрифта слова. 0 — только выбранный шрифт."
-                />
-                {settings.fontRandomization > 0 && (
-                  <div className="font-pool oh-font-pool">
-                    <span className="oh-note">Шрифты в смешивании · {settings.fontPool?.length || 0}</span>
-                    <div>
-                      {fonts.map((font) => (
-                        <label key={font.family}>
-                          <input
-                            type="checkbox"
-                            checked={settings.fontPool?.includes(font.family) || false}
-                            onChange={() => togglePoolFont(font.family)}
-                          />
-                          <span style={{ fontFamily: `'${font.family}'` }}>
-                            {font.name}
-                          </span>
-                        </label>
-                      ))}
+                <ParamHint kind="mix">
+                  <Toggle
+                    checked={Boolean(settings.fontMixEnabled)}
+                    onChange={(value) => {
+                      updateSetting("fontMixEnabled", value);
+                      if (value && !settings.fontRandomization) updateSetting("fontRandomization", 35);
+                    }}
+                    label="Смешивание шрифтов"
+                  >
+                    <small>
+                      {settings.fontType === "plotter"
+                        ? "К выбранному .gfont подмешиваются начертания отмеченных шрифтов: буквы в предпросмотре и в задании меняются на их формы."
+                        : "У слов случайно меняется шрифт из отмеченных."}
+                    </small>
+                    <RangeControl
+                      label="Доля замены"
+                      value={settings.fontRandomization}
+                      min={0}
+                      max={100}
+                      suffix="%"
+                      onChange={(value) => updateSetting("fontRandomization", value)}
+                      hint="Вероятность замены. 0 — только выбранный шрифт."
+                    />
+                    <div className="font-pool oh-font-pool">
+                      <span className="oh-note">
+                        Шрифты в смешивании · {settings.fontType === "plotter" ? settings.plotterFontPool?.length || 0 : settings.fontPool?.length || 0}
+                      </span>
+                      <div>
+                        {settings.fontType === "plotter"
+                          ? BUILTIN_GFONT_OPTIONS.filter((option) => option.id !== settings.plotterFontId).map((option) => (
+                              <label key={option.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={settings.plotterFontPool?.includes(option.id) || false}
+                                  onChange={() =>
+                                    updateSetting(
+                                      "plotterFontPool",
+                                      settings.plotterFontPool?.includes(option.id)
+                                        ? settings.plotterFontPool.filter((item) => item !== option.id)
+                                        : [...(settings.plotterFontPool || []), option.id],
+                                    )
+                                  }
+                                />
+                                <span className="plotter-font-name">{option.label}</span>
+                              </label>
+                            ))
+                          : fonts.map((font) => (
+                              <label key={font.family}>
+                                <input
+                                  type="checkbox"
+                                  checked={settings.fontPool?.includes(font.family) || false}
+                                  onChange={() => togglePoolFont(font.family)}
+                                />
+                                <span style={{ fontFamily: `'${font.family}'` }}>{font.name}</span>
+                              </label>
+                            ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  </Toggle>
+                </ParamHint>
                 <label className="field seed-field">
                   <span>Зерно случайности</span>
                   <span>

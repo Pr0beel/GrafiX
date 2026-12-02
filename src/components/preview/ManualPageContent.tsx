@@ -44,11 +44,13 @@ export default function ManualPageContent({
   onUpdate,
   onCommit,
   onMeasure,
+  ghost = false,
 }: any) {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!editing || !hostRef.current) return;
+    // С GFont рамки блоков измеряет сам плоттерный шрифт (App), а не экранный текст.
+    if (!editing || ghost || !hostRef.current) return;
     const measurements = {};
     hostRef.current
       .querySelectorAll<HTMLElement>("[data-manual-block]")
@@ -65,7 +67,7 @@ export default function ManualPageContent({
         };
       });
     if (Object.keys(measurements).length) onMeasure(pageIndex, measurements);
-  }, [blocks, editing, onMeasure, pageIndex]);
+  }, [blocks, editing, ghost, onMeasure, pageIndex]);
 
   const beginInteraction = (event, block, mode) => {
     if (!editing) return;
@@ -180,7 +182,7 @@ export default function ManualPageContent({
   return (
     <div
       ref={hostRef}
-      className={`page-content markdown-body manual-page-content ${editing ? "is-editing" : ""}`}
+      className={`page-content markdown-body manual-page-content ${editing ? "is-editing" : ""} ${ghost ? "is-ghost" : ""}`}
       data-page-index={pageIndex}
       data-page-label={`Лист ${pageIndex + 1}`}
       style={contentStyle}

@@ -1158,3 +1158,167 @@
   fill: var(--text-secondary);
   font-size: 11px;
 }
+
+/* ---- Раскладка листа: поля и переключатели в общем стиле ------------------------ */
+:root:root .sheet-controls {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+:root:root .sheet-controls-block {
+  display: grid;
+  gap: 8px;
+}
+:root:root .oh-field-title {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .sheet-controls-mode {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: 100%;
+}
+:root:root .sheet-controls .oh-field {
+  display: grid;
+  gap: 4px;
+}
+:root:root .sheet-controls .oh-field > label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .sheet-controls .oh-number {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--bg-control);
+}
+:root:root .sheet-controls .oh-number:focus-within {
+  border-color: var(--accent-ink);
+}
+:root:root .sheet-controls .oh-number input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  outline: 0;
+}
+:root:root .sheet-controls .oh-number em {
+  flex: 0 0 auto;
+  font-style: normal;
+  color: var(--text-secondary);
+}
+:root:root .sheet-controls .toggle-block > .oh-field {
+  margin-top: 8px;
+}
+:root:root .oh-note.is-warning {
+  color: #e4c18b;
+}
+
+/* ---- Подсказка «i» у ползунка: отдельный значок, не обрезается длинной подписью ---- */
+:root:root .settings-panel .control-heading {
+  align-items: center;
+}
+:root:root .settings-panel .control-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root:root .settings-panel .control-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:root .control-heading > .setting-help {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-hover);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  font: italic 700 10px/1 Georgia, serif;
+  opacity: 1;
+  cursor: help;
+}
+:root:root .control-heading > .setting-help:hover,
+:root:root .control-heading > .setting-help:focus-visible {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+}
+:root:root .settings-panel .control-heading output {
+  min-width: 34px;
+}
+
+/* ---- «Расставить» с GFont: под рамками остаётся тот же рукописный текст ------------- */
+:root:root .manual-page-content.is-ghost .manual-block-body {
+  opacity: 0;
+  pointer-events: none;
+}
+:root:root .manual-page-content.is-ghost.is-editing .manual-block {
+  outline: 1px dashed rgba(123, 160, 255, 0.7);
+  outline-offset: 1px;
+  background: rgba(59, 123, 246, 0.04);
+}
+:root:root .manual-page-content.is-ghost.is-editing .manual-block:hover {
+  background: rgba(59, 123, 246, 0.1);
+}
+:root:root .manual-page-content.is-ghost.is-editing .manual-block.is-selected {
+  outline: 1.5px solid var(--accent-ink);
+  background: rgba(59, 123, 246, 0.12);
+}
+:root:root .manual-block > .manual-resize-handle {
+  right: -5px;
+  bottom: -5px;
+  width: 11px;
+  height: 11px;
+  min-height: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
+}
+:root:root .settings-panel .control-label-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+:root:root .settings-panel .control-heading {
+  align-items: flex-start;
+}
+:root:root .settings-panel .control-heading > .setting-help {
+  margin-top: 1px;
+}
+:root:root .settings-panel .oh-font-pool > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+:root:root .settings-panel .oh-font-pool label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 5px;
+  white-space: normal;
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root:root .settings-panel .oh-font-pool label:hover {
+  background: var(--bg-control);
+}

@@ -33,19 +33,19 @@ export default function RangeControl({
     <div className={`range-control ${disabled ? "is-disabled" : ""}`}>
       <span className="control-heading">
         <label className="control-label" htmlFor={inputId}>
-          {label}
-          {hint && (
-            <span
-              id={hintId}
-              className="setting-help"
-              tabIndex={0}
-              title={hint}
-              aria-label={hint}
-            >
-              !
-            </span>
-          )}
+          <span className="control-label-text">{label}</span>
         </label>
+        {hint && (
+          <span
+            id={hintId}
+            className="setting-help"
+            tabIndex={0}
+            title={hint}
+            aria-label={hint}
+          >
+            i
+          </span>
+        )}
         <output htmlFor={inputId}>
           {value}
           {suffix}

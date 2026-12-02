@@ -336,7 +336,9 @@ export default function App({ active = true }: { active?: boolean }) {
       // Эти параметры не попадают в траекторию плоттера: фиксируем 0, чтобы превью совпадало с записью.
       maxWordTilt: 0,
       maxLift: 0,
-      fontRandomization: settings.fontRandomization,
+      fontRandomization: settings.fontMixEnabled ? settings.fontRandomization : 0,
+      fontMixEnabled: settings.fontMixEnabled,
+      plotterFontPool: settings.plotterFontPool,
       maxLetterSpacing: 0,
       letterFrequency: settings.letterFrequency,
       maxLineDrift: 0,
@@ -384,6 +386,8 @@ export default function App({ active = true }: { active?: boolean }) {
       settings.maxWordTilt,
       settings.maxLift,
       settings.fontRandomization,
+      settings.fontMixEnabled,
+      settings.plotterFontPool,
       settings.maxLetterSpacing,
       settings.letterFrequency,
       settings.maxLineDrift,
@@ -434,7 +438,7 @@ export default function App({ active = true }: { active?: boolean }) {
       wordFrequency: deferredSettings.wordFrequency,
       maxWordTilt: deferredSettings.maxWordTilt,
       maxLift: deferredSettings.maxLift,
-      fontRandomization: deferredSettings.fontRandomization,
+      fontRandomization: deferredSettings.fontMixEnabled ? deferredSettings.fontRandomization : 0,
       maxLetterSpacing: deferredSettings.maxLetterSpacing,
       letterFrequency: deferredSettings.letterFrequency,
       maxLineDrift: deferredSettings.maxLineDrift,
@@ -716,8 +720,9 @@ export default function App({ active = true }: { active?: boolean }) {
       ),
     [plotterPageBlocks],
   );
+  const arrangeWithGfont = manualEditing && plotterEnabled;
   const plotterPageTexts = useMemo(() => {
-    if (!hasIntentionalPlacement) return [renderedDocumentText || activeSource];
+    if (!hasIntentionalPlacement && !arrangeWithGfont) return [renderedDocumentText || activeSource];
     if (!renderedPageTexts.length) return [activeSource];
     // A page that lost or gained a moved block must not repeat its original text:
     // build it from the blocks that actually sit on it.
@@ -731,6 +736,7 @@ export default function App({ active = true }: { active?: boolean }) {
     });
   }, [
     activeSource,
+    arrangeWithGfont,
     hasIntentionalPlacement,
     manualPages,
     plotterPageBlocks,
@@ -738,8 +744,8 @@ export default function App({ active = true }: { active?: boolean }) {
     renderedPageTexts,
   ]);
   const plotterLayoutBlocks = useMemo(
-    () => (hasIntentionalPlacement ? plotterPageBlocks : [[]]),
-    [hasIntentionalPlacement, plotterPageBlocks],
+    () => (hasIntentionalPlacement || arrangeWithGfont ? plotterPageBlocks : [[]]),
+    [hasIntentionalPlacement, arrangeWithGfont, plotterPageBlocks],
   );
   const layoutOverrides = useMemo(
     () => layoutOverridesFrom(studio),
@@ -759,7 +765,48 @@ export default function App({ active = true }: { active?: boolean }) {
     onResetProgress: () => setActiveSheetIndex(0),
     pending: calculationPending,
     overrides: layoutOverrides,
+    forceBlocks: arrangeWithGfont,
   });
+  // «Расставить» при GFont: рамки блоков измеряются самим шрифтом, а не экранным текстом.
+  const measuredFramesKey = useRef("");
+  useEffect(() => {
+    if (!arrangeWithGfont) {
+      measuredFramesKey.current = "";
+      return undefined;
+    }
+    const key = JSON.stringify([
+      manualPages.map((blocks) => blocks.map((block) => block.id)),
+      settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed,
+      settings.marginLeft, settings.marginTop, settings.textWidth, studio.freeLineSpacing, studio.geometry.lineStepMm,
+    ]);
+    if (measuredFramesKey.current === key || !plotterWorkspace.measureBlockFrames) return undefined;
+    measuredFramesKey.current = key;
+    let cancelled = false;
+    let finished = false;
+    const unplaced = manualPages.map((blocks, originPage) =>
+      blocks.map((block) => {
+        const layout = manualLayouts[originPage]?.[block.id];
+        return layout?.dirty ? { ...block, layout } : block.defaultLayout ? { ...block, layout: manualLayouts[originPage]?.[block.id] } : { ...block, layout: undefined };
+      }),
+    );
+    plotterWorkspace.measureBlockFrames(unplaced).then((frames) => {
+      finished = true;
+      if (cancelled) return;
+      setManualLayouts((current) => {
+        const next = { ...current };
+        Object.entries(frames as Record<string, Record<string, any>>).forEach(([page, byId]) => {
+          const originPage = Number(page);
+          next[originPage] = { ...(next[originPage] || {}) };
+          Object.entries(byId).forEach(([id, layout]) => {
+            if (!next[originPage][id]?.dirty) next[originPage][id] = layout;
+          });
+        });
+        return next;
+      });
+    });
+    return () => { cancelled = true; if (!finished) measuredFramesKey.current = ""; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrangeWithGfont, manualPages, plotterWorkspace.measureBlockFrames, settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed, settings.marginLeft, settings.marginTop, settings.textWidth, studio.freeLineSpacing, studio.geometry.lineStepMm]);
   // Геометрия превью «Лист и размеры» берётся из той же миллиметровой раскладки, по которой строится задание.
   const gostGeometry = useMemo(
     () => previewGeometry(layoutMetrics, plotterWorkspace.activeLayout?.page, settings.pageSize === "NotebookSpread"),

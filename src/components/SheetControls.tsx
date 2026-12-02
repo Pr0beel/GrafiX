@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { fromMm, normalizeSheetGeometry, parseLengthInput, type LengthUnit, type SheetGeometry } from '../plotter/sheetGeometry';
 import ParamHint from './plotter/ParamHint';
+import Toggle from './settings/controls/Toggle';
 import type { StudioSettings } from '../lib/sheetSettingsStore';
-
-const fieldStyle: CSSProperties = { display: 'grid', gap: 2, fontSize: 13 };
-const checkStyle: CSSProperties = { display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 };
 
 function format(value: number, unit: LengthUnit): string {
   return String(Number(fromMm(value, unit).toFixed(3))).replace('.', ',');
@@ -20,35 +18,39 @@ function LengthInput(props: {
   onCommit: (mm: number) => void;
 }) {
   const { label, valueMm, unit, disabled, hint, onCommit } = props;
+  const id = useId();
   const [text, setText] = useState(() => format(valueMm, unit));
   const focused = useRef(false);
   useEffect(() => {
     if (!focused.current) setText(format(valueMm, unit));
   }, [valueMm, unit]);
   return (
-    <label style={fieldStyle} title={hint}>
-      <span>{label}</span>
-      <input
-        type='text'
-        inputMode='decimal'
-        disabled={disabled}
-        value={text}
-        style={{ width: 110 }}
-        onFocus={() => {
-          focused.current = true;
-        }}
-        onBlur={() => {
-          focused.current = false;
-          setText(format(valueMm, unit));
-        }}
-        onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          const mm = parseLengthInput(next, unit);
-          if (mm !== null) onCommit(mm);
-        }}
-      />
-    </label>
+    <div className='oh-field' title={hint}>
+      <label htmlFor={id}>{label}</label>
+      <span className='oh-number'>
+        <input
+          id={id}
+          type='text'
+          inputMode='decimal'
+          disabled={disabled}
+          value={text}
+          onFocus={() => {
+            focused.current = true;
+          }}
+          onBlur={() => {
+            focused.current = false;
+            setText(format(valueMm, unit));
+          }}
+          onChange={(event) => {
+            const next = event.target.value;
+            setText(next);
+            const mm = parseLengthInput(next, unit);
+            if (mm !== null) onCommit(mm);
+          }}
+        />
+        <em aria-hidden='true'>мм</em>
+      </span>
+    </div>
   );
 }
 
@@ -76,10 +78,10 @@ export function SheetControls({
   const tooSmall = free && minLineStepMm > 0 && g.lineStepMm < minLineStepMm;
 
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'grid', gap: 6 }}>
-        <span style={{ fontSize: 13 }}>Межстрочный шаг</span>
-        <div className='oh-segmented' role='group' aria-label='Режим шага строк'>
+    <div className='sheet-controls'>
+      <div className='sheet-controls-block'>
+        <span className='oh-field-title'>Межстрочный шаг</span>
+        <div className='oh-segmented sheet-controls-mode' role='group' aria-label='Режим шага строк'>
           <button type='button' aria-pressed={!free} disabled={!grid} onClick={() => onChange({ ...settings, freeLineSpacing: false })}>
             По клетке
           </button>
@@ -88,52 +90,44 @@ export function SheetControls({
           </button>
         </div>
         <LengthInput
-          label='Шаг, мм'
+          label='Шаг'
           valueMm={free ? g.lineStepMm : grid!.lineHeightMm}
           unit={unit}
           hint='Не меньше 0,8 высоты шрифта: при меньшем значении в задании применяется этот минимум'
           onCommit={(mm) => (free ? setGeometry({ lineStepMm: mm }) : grid!.onLineHeightMm(Math.max(mm, minLineStepMm)))}
         />
         {tooSmall && (
-          <span role='status' style={{ fontSize: 12, color: '#e4c18b' }}>
+          <span role='status' className='oh-note is-warning'>
             {`Шаг меньше безопасного: в задании будет ${String(Number(minLineStepMm.toFixed(1))).replace('.', ',')} мм`}
           </span>
         )}
       </div>
       <ParamHint kind='separate'>
-      <label style={checkStyle}>
-        <input
-          type='checkbox'
+        <Toggle
           checked={settings.separateLetters}
-          onChange={(event) => onChange({ ...settings, separateLetters: event.target.checked })}
+          onChange={(value) => onChange({ ...settings, separateLetters: value })}
+          label='Раздельные буквы (без связок)'
         />
-        Раздельные буквы (без связок)
-      </label>
       </ParamHint>
       <ParamHint kind='centerGap'>
-      <div style={{ display: 'grid', gap: 6 }}>
-        <label style={checkStyle}>
-          <input
-            type='checkbox'
-            checked={g.centerGapEnabled}
-            onChange={(event) =>
-              setGeometry({
-                centerGapEnabled: event.target.checked,
-                centerGapMm: event.target.checked && g.centerGapMm <= 0 ? 20 : g.centerGapMm,
-              })
-            }
+        <Toggle
+          checked={g.centerGapEnabled}
+          onChange={(value) =>
+            setGeometry({
+              centerGapEnabled: value,
+              centerGapMm: value && g.centerGapMm <= 0 ? 20 : g.centerGapMm,
+            })
+          }
+          label='Центральный разрыв'
+        >
+          <LengthInput
+            label='Ширина разрыва'
+            valueMm={g.centerGapMm}
+            unit={unit}
+            hint='Свободная полоса по сгибу разворота: обе страницы отступают от корешка на половину этой ширины, перо переезжает её поднятым'
+            onCommit={(mm) => setGeometry({ centerGapMm: mm })}
           />
-          Центральный разрыв
-        </label>
-        <LengthInput
-          label='Ширина разрыва, мм'
-          valueMm={g.centerGapMm}
-          unit={unit}
-          disabled={!g.centerGapEnabled}
-          hint='Пустая полоса по середине листа (сгиб разворота): перо переезжает её с поднятым пером'
-          onCommit={(mm) => setGeometry({ centerGapMm: mm, centerGapEnabled: mm > 0 })}
-        />
-      </div>
+        </Toggle>
       </ParamHint>
     </div>
   );
