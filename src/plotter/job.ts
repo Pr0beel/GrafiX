@@ -87,12 +87,50 @@ export const DEFAULT_PLOTTER_CONFIG = {
   zContact: null,
   cornerSlowdown: true,
   spreadPages: "both",
-  // Режимы мода: раздельные буквы, центральный разрыв (мм), свободный межстрочный шаг (мм; null — как в раскладке).
+  // Режимы мода: раздельные буквы, центральный разрыв (мм), свободный межстрочный шаг (мм; null — как в раскладке),
+  // отступ между абзацами (мм; null — «Интервал после абзаца» в процентах).
   separateLetters: false,
   centerGapMm: 0,
   lineStepMm: null as number | null,
+  paragraphGapMm: null as number | null,
   ...DEFAULT_WRITING_CONFIG,
 };
+
+/** Самый маленький свободный шаг: при нуле все строки легли бы на одну базовую линию. */
+const MIN_FREE_LINE_STEP_MM = 0.1;
+
+/** Свободный межстрочный шаг в мм или null, если строки идут по шагу раскладки (по клетке). */
+export function freeLineStep(config: any): number | null {
+  const value = config?.lineStepMm;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.max(MIN_FREE_LINE_STEP_MM, value)
+    : null;
+}
+
+/**
+ * Запас под базовой линией, который layoutText оставляет последней строке (подвес букв и разброс «живого почерка»).
+ * Рамка блока в «Расставить» должна вмещать его, иначе последняя строка не будет записана.
+ */
+export function inkDescentReserve(fontSize: number, config: any): number {
+  const liveOn = Boolean(config?.trueHandwriting);
+  const liveLife = liveOn ? Math.max(0, Math.min(100, Number(config.lineLife ?? 0))) / 100 : 0;
+  return fontSize * 0.75 + (liveOn ? fontSize * 0.1 + liveLife * 1.5 : 0);
+}
+
+/** Зерно случайности блока: одинаковое при замере рамки и при записи, иначе строки переносятся по-разному. */
+export function blockSeed(config: any, block: any, fallbackIndex: number): number {
+  const order = Number(block?.order);
+  const originPage = Number(block?.originPage);
+  const index = Number.isFinite(order) && Number.isFinite(originPage) ? originPage * 31 + order : fallbackIndex;
+  return Number(config.seed) + index * 1009;
+}
+
+/** Свободное место после абзаца, мм: заданное в «Раскладке» или процент от шага строк. */
+export function paragraphGapFor(config: any, lineHeight: number): number {
+  const value = config?.paragraphGapMm;
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  return lineHeight * structureValue(config, "paragraphGap") / 100;
+}
 
 export function pageSettingsToMillimeters(
   settings,
@@ -427,10 +465,11 @@ export async function layoutText(
   page: any,
   config: any,
 ) {
-  // Свободный межстрочный шаг: любое значение от 0 мм, привязка к линиям клетки отключается.
-  if (typeof config.lineStepMm === "number" && Number.isFinite(config.lineStepMm) && config.lineStepMm >= 0)
-    // Не меньше 0,8 высоты шрифта: при меньшем шаге строки сливаются в кашу.
-    page = { ...page, lineHeight: Math.max(config.lineStepMm, page.fontSize * 0.8), ruleStep: 0 };
+  // Свободный межстрочный шаг: ровно то значение, что задано (хоть 1 мм — строки ложатся друг на друга),
+  // привязка к линиям клетки отключается.
+  const freeStep = freeLineStep(config);
+  if (freeStep !== null) page = { ...page, lineHeight: freeStep, ruleStep: 0 };
+  const paragraphGap = paragraphGapFor(config, page.lineHeight);
   // Раздельные буквы: никаких связок, выводных и хвостовых штрихов.
   const separate = Boolean(config.separateLetters);
   const gapWidth = Number(config.centerGapMm) > 0 ? Number(config.centerGapMm) : 0;
@@ -648,7 +687,7 @@ export async function layoutText(
   // A baseline can be inside the page while the actual handwriting extends
   // below it. Reserve space for descenders and handwriting variation before
   // deciding whether another line fits in the measured plotter area.
-  const inkDescent = page.fontSize * 0.75 + (liveOn ? page.fontSize * 0.1 + liveLife * 1.5 : 0);
+  const inkDescent = inkDescentReserve(page.fontSize, config);
   const maxY = Math.min(
     page.pageHeight - page.bottom,
     Number.isFinite(workHeight) && workHeight > 0 ? workHeight : Infinity,
@@ -1322,6 +1361,9 @@ export async function layoutText(
         x = drawingX + drawingWidth;
         lineTextOnly = false;
         baseline = onRule(top + drawingHeight);
+        // With a line step smaller than the letters (e.g. 1 mm) the next line
+        // would be written over the drawing's last row: keep one letter height clear.
+        lineFormulaDescent = Math.max(0, page.fontSize - page.lineHeight);
         markCalloutContent();
         continue;
       }
@@ -1452,7 +1494,7 @@ export async function layoutText(
           continue;
         }
         if (char === PLOTTER_PARAGRAPH_MARKS.end) {
-          pendingHeadingGap += page.lineHeight * structureValue(config, "paragraphGap") / 100;
+          pendingHeadingGap += paragraphGap;
           continue;
         }
         if (char === PLOTTER_CALLOUT_MARKS.start) {
@@ -1758,13 +1800,16 @@ export async function layoutBlocks(
   const clippedItems = [];
   const reports = [];
   let clipped = false;
+  // Блоки без своей рамки (пока «Расставить» ещё измеряет) идут друг под другом, а не стопкой поверх друг друга.
+  const lineStep = freeLineStep(config) ?? page.lineHeight;
+  let flowTop = page.top;
 
   for (const [index, block] of blocks.entries()) {
     const layout = block.layout || {
       x: 0,
-      y: ((index * page.lineHeight) / PX_TO_MM) * 1.4,
+      y: (flowTop - page.top) / PX_TO_MM,
       width: (page.pageWidth - page.left - page.right) / PX_TO_MM,
-      height: (page.lineHeight / PX_TO_MM) * 1.5,
+      height: Math.max(page.lineHeight, page.pageHeight - (page.bottom || 0) - flowTop) / PX_TO_MM,
       rotation: 0,
       align: "left",
       noWrap: false,
@@ -1772,9 +1817,11 @@ export async function layoutBlocks(
     const left = page.left + Number(layout.x || 0) * PX_TO_MM;
     const top = page.top + Number(layout.y || 0) * PX_TO_MM;
     const width = Math.max(8, Number(layout.width || 240) * PX_TO_MM);
+    // fitHeight — запас под подвес последней строки у измеренной рамки: видимая рамка может быть ниже.
     const height = Math.max(
       page.lineHeight,
       Number(layout.height || 40) * PX_TO_MM,
+      Number(layout.fitHeight || 0) * PX_TO_MM,
     );
     const alignment = ["left", "center", "right"].includes(layout.align)
       ? layout.align
@@ -1796,7 +1843,7 @@ export async function layoutBlocks(
     };
     const result = await layoutText(markedText, font, blockPage, {
       ...config,
-      seed: Number(config.seed) + index * 1009,
+      seed: blockSeed(config, block, index),
       evolutionPageTop: page.top,
       evolutionPageBottom: page.pageHeight - (page.bottom || 0),
       noWrap: layout.noWrap,
@@ -1804,6 +1851,10 @@ export async function layoutBlocks(
     });
     result.missing.forEach((char) => missing.add(char));
     reports.push(...result.trajectoryReport);
+    if (!block.layout) {
+      const lastBaseline = Number.isFinite(result.endBaseline) ? result.endBaseline : top + page.fontSize;
+      flowTop = Math.max(flowTop, lastBaseline + lineStep - page.fontSize);
+    }
 
     const angle = (Number(layout.rotation || 0) * Math.PI) / 180;
     const cosine = Math.cos(angle);

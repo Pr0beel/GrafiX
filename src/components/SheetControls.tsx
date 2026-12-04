@@ -55,7 +55,7 @@ function LengthInput(props: {
 }
 
 /**
- * Раскладка листа: межстрочный шаг (по клетке / свободный), раздельные буквы и центральный разрыв.
+ * Раскладка листа: межстрочный шаг (по клетке / свободный), отступ между абзацами, раздельные буквы и центральный разрыв.
  * Всё в миллиметрах; изменения сохраняются автоматически.
  */
 export function SheetControls({
@@ -75,7 +75,17 @@ export function SheetControls({
   const setGeometry = (patch: Partial<SheetGeometry>) =>
     onChange({ ...settings, geometry: normalizeSheetGeometry({ ...g, ...patch }) });
   const free = settings.freeLineSpacing || !grid;
-  const tooSmall = free && minLineStepMm > 0 && g.lineStepMm < minLineStepMm;
+  const tight = free && minLineStepMm > 0 && g.lineStepMm < minLineStepMm;
+  const commitStep = (mm: number) => {
+    if (free) {
+      setGeometry({ lineStepMm: mm });
+      return;
+    }
+    // По клетке шаг не бывает меньше 0,8 высоты шрифта: меньшее значение сразу переводит в «Свободный».
+    if (mm < minLineStepMm)
+      onChange({ ...settings, freeLineSpacing: true, geometry: normalizeSheetGeometry({ ...g, lineStepMm: mm }) });
+    else grid!.onLineHeightMm(mm);
+  };
 
   return (
     <div className='sheet-controls'>
@@ -93,15 +103,30 @@ export function SheetControls({
           label='Шаг'
           valueMm={free ? g.lineStepMm : grid!.lineHeightMm}
           unit={unit}
-          hint='Не меньше 0,8 высоты шрифта: при меньшем значении в задании применяется этот минимум'
-          onCommit={(mm) => (free ? setGeometry({ lineStepMm: mm }) : grid!.onLineHeightMm(Math.max(mm, minLineStepMm)))}
+          hint='Расстояние между базовыми линиями строк. В режиме «Свободный» применяется ровно заданное значение, хоть 1 мм'
+          onCommit={commitStep}
         />
-        {tooSmall && (
-          <span role='status' className='oh-note is-warning'>
-            {`Шаг меньше безопасного: в задании будет ${String(Number(minLineStepMm.toFixed(1))).replace('.', ',')} мм`}
+        {tight && (
+          <span role='status' className='oh-note'>
+            {`Шаг меньше высоты букв: строки будут налезать друг на друга`}
           </span>
         )}
       </div>
+      <ParamHint kind='paragraphGap'>
+        <Toggle
+          checked={settings.paragraphGapEnabled}
+          onChange={(value) => onChange({ ...settings, paragraphGapEnabled: value })}
+          label='Отступ между абзацами в мм'
+        >
+          <LengthInput
+            label='Между абзацами'
+            valueMm={settings.paragraphGapMm}
+            unit={unit}
+            hint='Свободное место после каждого абзаца, отдельно от шага строк. Заменяет «Интервал после абзаца» в процентах'
+            onCommit={(mm) => onChange({ ...settings, paragraphGapMm: Math.max(0, Math.min(1000, mm)) })}
+          />
+        </Toggle>
+      </ParamHint>
       <ParamHint kind='separate'>
         <Toggle
           checked={settings.separateLetters}

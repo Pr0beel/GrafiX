@@ -22,12 +22,32 @@ import {
   createOriginCommands,
   createReturnToOriginCommands,
   DEFAULT_PLOTTER_CONFIG,
+  blockSeed,
+  freeLineStep,
+  inkDescentReserve,
   isWithinWorkArea,
   layoutBlocks,
   layoutText,
   pageSettingsToMillimeters,
+  paragraphGapFor,
 } from "../plotter/job";
-import { PLOTTER_PAGE_BREAK } from "../plotter/richText";
+import {
+  PLOTTER_CONTROL_MARKS,
+  PLOTTER_FORMULA_END,
+  PLOTTER_FORMULA_START,
+  PLOTTER_HEADING_MARKS,
+  PLOTTER_PAGE_BREAK,
+  PLOTTER_PARAGRAPH_MARKS,
+  PLOTTER_SVG_END,
+  PLOTTER_SVG_START,
+} from "../plotter/richText";
+
+const HEADING_END_LEVELS: [string, number][] = [1, 2, 3, 4, 5, 6].map((level) => [
+  PLOTTER_HEADING_MARKS[`h${level}End` as keyof typeof PLOTTER_HEADING_MARKS],
+  level,
+]);
+const HEADING_START_MARKS = new Set<string>([1, 2, 3, 4, 5, 6].map((level) =>
+  PLOTTER_HEADING_MARKS[`h${level}Start` as keyof typeof PLOTTER_HEADING_MARKS]));
 import { runCalibrationAction } from "../plotter/calibrationRunner";
 import { mergeTrajectoryReports } from "../font-builder/letterForms";
 import {
@@ -326,8 +346,11 @@ export function useIntegratedPlotter({
   layoutFontRef.current = layoutFont;
 
   /**
-   * Рамки блоков для режима «Расставить»: каждый блок раскладывается тем же GFont, что и итоговый текст,
-   * блоки ложатся друг под другом на линии клетки и переходят на следующую страницу, когда не помещаются.
+   * Рамки блоков для режима «Расставить»: каждый блок раскладывается тем же GFont, что и итоговый текст.
+   * Блоки идут друг за другом с тем же шагом строк и отступом после абзаца, что и обычная раскладка
+   * (свободный шаг — ровно заданные миллиметры, по клетке — на линиях клетки), и переходят на следующую
+   * страницу, когда не помещаются. Блоки, которые уже двигали руками, остаются на месте: остальные
+   * обтекают их и не налезают на них.
    * Возвращает { [исходная страница]: { [id блока]: раскладка в px } } только для блоков без своей раскладки.
    */
   const measureBlockFrames = useCallback(async (pages: any[][]) => {
@@ -335,63 +358,188 @@ export function useIntegratedPlotter({
     if (!f) return {};
     const config = { ...(liveLayoutConfig.current || previewConfig), workAreaHeight: 0, noWrap: false };
     const out: Record<number, Record<string, any>> = {};
+    const inkDescent = (p: any) => inkDescentReserve(p.fontSize, config);
+    const freeStep = freeLineStep(config);
+    const stepOf = (p: any) => freeStep ?? p.lineHeight;
+    const ruleOf = (p: any) => (freeStep === null && Number(p.ruleStep) > 0 ? Number(p.ruleStep) : 0);
+    // По клетке базовая линия первой строки блока стоит на линии клетки, при свободном шаге — где пришлась.
+    const onRule = (p: any, baseline: number) => (ruleOf(p) ? snapDownToRule(baseline, ruleOf(p)) : baseline);
+    const firstBaselineOf = (p: any) => onRule(p, p.top + p.fontSize);
+    const pageOf = (index: number) => pageForLogicalIndex(settings, metrics, index);
+    const limit = (p: any) => p.pageHeight - (p.bottom || 0);
+
+    // Сдвинутые руками блоки — препятствия на своих страницах.
+    const obstacles = new Map<number, { top: number; bottom: number }[]>();
+    for (const [originPage, blocks] of pages.entries()) {
+      for (const block of blocks) {
+        const layout = block.layout;
+        if (!layout) continue;
+        const index = Number.isFinite(Number(layout.pageIndex))
+          ? Math.max(0, Math.round(Number(layout.pageIndex)))
+          : block.originPage ?? originPage;
+        const own = pageOf(index);
+        const top = own.top + Number(layout.y || 0) * PX_TO_MM;
+        const height = Math.max(Number(layout.height || 0), Number(layout.fitHeight || 0)) * PX_TO_MM;
+        obstacles.set(index, [...(obstacles.get(index) || []), { top, bottom: top + height }]);
+      }
+    }
+    const blockingObstacle = (index: number, top: number, bottom: number) =>
+      (obstacles.get(index) || []).find((item) => item.top < bottom && item.bottom > top);
+
+    // Место после заголовка — как в обычной раскладке (layoutText).
+    const headingGap = (text: string, step: number) => {
+      const level = HEADING_END_LEVELS.find(([mark]) => text.includes(mark))?.[1] ?? 0;
+      return level ? step * (level === 1 ? 0.18 : level === 2 ? 0.1 : 0.05) : 0;
+    };
+    // Чем заканчивается блок: после рисунка (таблицы) и формулы layoutText оставляет место под ними.
+    const endingOf = (text: string) => {
+      const last = Array.from(text).filter((char) => !/\s/u.test(char) && !PLOTTER_CONTROL_MARKS.has(char)).at(-1);
+      return last === PLOTTER_SVG_END ? "svg" : last === PLOTTER_FORMULA_END ? "formula" : null;
+    };
     let pageIndex = 0;
-    let top: number | null = null;
-    const inkDescent = (page: any) => page.fontSize * 0.75;
+    let page = pageOf(0);
+    // Базовая линия последней строки предыдущего блока на этой странице и место после него.
+    let previousEnd: number | null = null;
+    let previousInkBottom: number | null = null;
+    let previousGap = 0;
+    let previousEnding: ReturnType<typeof endingOf> = null;
+    let previousFrame: {
+      pageIndex: number; topY: number; layout: any; text: string; isHeading: boolean; firstOnPage: boolean;
+      measure: (p: any, firstBaseline: number) => Promise<{ topY: number; endBaseline: number; inkBottom: number; fitBottom: number }>;
+    } | null = null;
     for (const [originPage, blocks] of pages.entries()) {
       for (const [blockIndex, block] of blocks.entries()) {
-        const layout = block.layout;
-        const base = pageForLogicalIndex(settings, metrics, pageIndex);
-        if (layout) {
-          // Блок с собственным положением (его уже двигали) занимает свою страницу и своё место.
-          pageIndex = Number.isFinite(Number(layout.pageIndex)) ? Math.max(0, Math.round(Number(layout.pageIndex))) : pageIndex;
-          const own = pageForLogicalIndex(settings, metrics, pageIndex);
-          top = Math.max(top ?? own.top, own.top + (Number(layout.y || 0) + Number(layout.height || 0)) * PX_TO_MM + own.lineHeight * 0.4);
-          continue;
-        }
-        let page = base;
-        let start = top ?? page.top;
-        // Первая строка блока стоит на линии клетки.
-        const frameTop = (y: number, p: any) =>
-          (Number(p.ruleStep) > 0 ? snapDownToRule(y + p.fontSize, Number(p.ruleStep)) - p.fontSize : y);
-        const measure = async (p: any, y: number) => {
-          const topY = frameTop(y, p);
-          const probe = { ...p, top: topY, bottom: 0, pageHeight: 100000 };
-          const result = await layoutText(block.text || "", f, probe, {
+        if (block.layout) continue;
+        const text = String(block.text || "");
+        // Пустая строка (без «Компактной разбивки») занимает ровно один шаг и ничего не пишет.
+        const blank = !Array.from(text).some((char) => !/\s/u.test(char) && !PLOTTER_CONTROL_MARKS.has(char));
+        const measure = async (p: any, firstBaseline: number) => {
+          const topY = firstBaseline - p.fontSize;
+          if (blank) return { topY, endBaseline: firstBaseline, inkBottom: firstBaseline, fitBottom: firstBaseline + inkDescent(p) };
+          // Те же условия, что у layoutBlocks при записи: без привязки к клетке внутри блока, то же зерно
+          // и та же «усталость» по высоте листа — иначе строки перенеслись бы иначе и не влезли в рамку.
+          const probe = { ...p, top: topY, bottom: 0, pageHeight: 100000, ruleStep: 0 };
+          const blockConfig = {
             ...config,
-            seed: Number(config.seed) + (originPage * 31 + blockIndex) * 1009,
-          });
-          // layoutText ставит строку только если её нижняя часть помещается в блок: нужная высота — до базовой линии
-          // последней строки плюс подвес.
-          let bottom = topY + p.lineHeight;
-          for (const stroke of result.strokes) for (const point of stroke) bottom = Math.max(bottom, point.y + p.fontSize * 0.1);
-          if (Number.isFinite(result.endBaseline)) bottom = Math.max(bottom, result.endBaseline + inkDescent(p) + p.fontSize * 0.05);
-          return { topY, bottom };
+            seed: blockSeed(config, { order: blockIndex, originPage }, blockIndex),
+            evolutionPageTop: p.top,
+            evolutionPageBottom: p.pageHeight - (p.bottom || 0),
+          };
+          const result = await layoutText(text, f, probe, blockConfig);
+          const endBaseline = Number.isFinite(result.endBaseline) ? result.endBaseline : firstBaseline;
+          let inkBottom = endBaseline;
+          for (const stroke of result.strokes) for (const point of stroke) inkBottom = Math.max(inkBottom, point.y);
+          // layoutText ставит строку (и формулу, таблицу), только если под ней остаётся место на подвес:
+          // рамке для записи нужен этот запас под самым нижним, иначе формула при записи пропадает.
+          let fitBottom = Math.max(inkBottom, endBaseline) + inkDescent(p) + p.fontSize * 0.05;
+          // Формула проверяется по своей расчётной высоте, а не по чернилам: проверяем рамку той же записью.
+          for (let attempt = 0; attempt < 8; attempt += 1) {
+            const check = await layoutText(text, f, { ...probe, bottom: probe.pageHeight - fitBottom }, blockConfig);
+            if (!check.clipped) break;
+            fitBottom += p.fontSize * 0.25;
+          }
+          return { topY, endBaseline, inkBottom, fitBottom };
         };
-        let { topY, bottom } = await measure(page, start);
-        const limit = (p: any) => p.pageHeight - (p.bottom || 0) - inkDescent(p);
-        if (bottom > limit(page) && top !== null && top > page.top + page.lineHeight) {
-          pageIndex += 1;
-          page = pageForLogicalIndex(settings, metrics, pageIndex);
-          start = page.top;
-          ({ topY, bottom } = await measure(page, start));
+        const startsHeading = HEADING_START_MARKS.has(text.trimStart()[0]);
+        // Формула в первой строке (как «E = mc²» в строке текста) отодвигает всю строку от предыдущей.
+        const firstLine = text.split("\n").find((line) =>
+          Array.from(line).some((char) => !/\s/u.test(char) && !PLOTTER_CONTROL_MARKS.has(char))) || "";
+        const startsDrawing = firstLine.includes(PLOTTER_FORMULA_START) || firstLine.includes(PLOTTER_SVG_START);
+        const place = async () => {
+          let baseline = previousEnd === null
+            ? firstBaselineOf(page)
+            : onRule(page, previousEnd + stepOf(page) + previousGap);
+          // После таблицы следующая строка не пишется поверх неё даже при шаге меньше букв, а после
+          // формулы — ниже её подвеса, как в layoutText.
+          if (previousEnd !== null && previousEnding === "svg")
+            baseline = Math.max(baseline, onRule(page, previousEnd + Math.max(stepOf(page), page.fontSize) + previousGap));
+          if (previousEnd !== null && previousInkBottom !== null && previousEnding === "formula")
+            baseline = Math.max(baseline, onRule(page, previousInkBottom + stepOf(page) + previousGap));
+          // Заголовок отступает от чернил предыдущего блока, как раздел в обычной раскладке (layoutSections).
+          if (startsHeading && previousEnd !== null && previousInkBottom !== null)
+            baseline = Math.max(baseline, onRule(page,
+              previousInkBottom + stepOf(page) * (config.compactLayout ? 0.25 : 1) + page.fontSize));
+          // Формула или рисунок отступают от чернил предыдущей строки, как в layoutText (formulaLineGap).
+          if (startsDrawing && previousEnd !== null && previousInkBottom !== null)
+            baseline = Math.max(baseline, onRule(page,
+              previousInkBottom + Math.max(0.2, stepOf(page) - page.fontSize) + page.fontSize));
+          for (let attempt = 0; attempt < 24; attempt += 1) {
+            const frame = await measure(page, baseline);
+            const obstacle = blockingObstacle(pageIndex, frame.topY, frame.fitBottom);
+            if (obstacle) {
+              baseline = onRule(page, Math.max(baseline + 0.1, obstacle.bottom + page.fontSize));
+              if (baseline - page.fontSize < limit(page)) continue;
+            }
+            if (!obstacle && frame.fitBottom <= limit(page)) return frame;
+            // Не помещается (или упёрлось в сдвинутый блок у края): следующая страница. Блок, который не
+            // влезает и на пустую страницу, всё равно ставится в её начало.
+            const emptyPage = previousEnd === null && Math.abs(baseline - firstBaselineOf(page)) < 0.01;
+            if (emptyPage && !obstacle) return frame;
+            pageIndex += 1;
+            page = pageOf(pageIndex);
+            previousEnd = null;
+            baseline = firstBaselineOf(page);
+          }
+          return measure(page, baseline);
+        };
+        const frameLayout = (frame: Awaited<ReturnType<typeof measure>>) => {
+          // Видимая рамка — до чернил, запас под подвес для записи хранится отдельно (fitHeight),
+          // иначе рамки соседних абзацев закрывали бы друг друга.
+          const visualBottom = Math.max(frame.inkBottom + page.fontSize * 0.1, frame.topY + Math.min(page.fontSize, stepOf(page)));
+          return {
+            y: (frame.topY - page.top) / PX_TO_MM,
+            height: Math.max(24, (visualBottom - frame.topY) / PX_TO_MM),
+            fitHeight: Math.max(24, (frame.fitBottom - frame.topY) / PX_TO_MM),
+            pageIndex,
+          };
+        };
+        const firstOnPage = previousEnd === null;
+        let frame = await place();
+        // Заголовок не остаётся один внизу страницы: если следующий за ним блок ушёл на новую страницу
+        // и помещается там вместе с заголовком, заголовок переезжает к нему (как в обычной раскладке).
+        if (previousFrame?.isHeading && !previousFrame.firstOnPage && previousFrame.pageIndex !== pageIndex
+          && !startsHeading && previousEnd === null) {
+          const heading = await previousFrame.measure(page, firstBaselineOf(page));
+          const below = onRule(page, heading.endBaseline + stepOf(page) + headingGap(previousFrame.text, stepOf(page)));
+          const fits = below - page.fontSize + (frame.fitBottom - frame.topY) <= limit(page)
+            && !blockingObstacle(pageIndex, heading.topY, below - page.fontSize + (frame.fitBottom - frame.topY));
+          if (fits) {
+            Object.assign(previousFrame.layout, frameLayout(heading));
+            previousFrame = { ...previousFrame, pageIndex, topY: heading.topY, firstOnPage: true };
+            previousEnd = heading.endBaseline;
+            previousInkBottom = heading.inkBottom;
+            previousGap = headingGap(previousFrame.text, stepOf(page));
+            previousEnding = endingOf(previousFrame.text);
+            frame = await place();
+          }
         }
         const pxWidth = (page.pageWidth - page.left - page.right) / PX_TO_MM;
+        const layout = {
+          x: 0,
+          ...frameLayout(frame),
+          width: Math.max(36, pxWidth),
+          rotation: 0,
+          align: "left",
+          noWrap: false,
+          dirty: false,
+        };
+        // Рамка предыдущего блока на той же странице заканчивается там, где начинается эта.
+        if (previousFrame && previousFrame.pageIndex === pageIndex)
+          previousFrame.layout.height = Math.max(24, Math.min(previousFrame.layout.height, (frame.topY - previousFrame.topY) / PX_TO_MM));
+        previousFrame = {
+          pageIndex, topY: frame.topY, layout, text, measure,
+          isHeading: startsHeading, firstOnPage: firstOnPage || frame.topY <= firstBaselineOf(page) - page.fontSize + 0.01,
+        };
         out[block.originPage ?? originPage] = {
           ...(out[block.originPage ?? originPage] || {}),
-          [block.id]: {
-            x: 0,
-            y: (topY - page.top) / PX_TO_MM,
-            width: Math.max(36, pxWidth),
-            height: Math.max(24, (bottom - topY) / PX_TO_MM),
-            pageIndex,
-            rotation: 0,
-            align: "left",
-            noWrap: false,
-            dirty: false,
-          },
+          [block.id]: layout,
         };
-        top = bottom + page.lineHeight * 0.1;
+        previousEnd = frame.endBaseline;
+        previousInkBottom = frame.inkBottom;
+        previousGap = text.includes(PLOTTER_PARAGRAPH_MARKS.end)
+          ? paragraphGapFor(config, stepOf(page))
+          : headingGap(text, stepOf(page));
+        previousEnding = blank ? null : endingOf(text);
       }
     }
     return out;
@@ -618,6 +766,7 @@ export function useIntegratedPlotter({
     overrides?.separateLetters,
     overrides?.centerGapMm,
     overrides?.lineStepMm,
+    overrides?.paragraphGapMm,
   ]);
 
   const activeIndex = Math.min(

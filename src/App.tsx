@@ -330,6 +330,9 @@ export default function App({ active = true }: { active?: boolean }) {
       marginBottom: settings.marginBottom,
       pageSize: settings.pageSize,
       pageOrientation: settings.pageOrientation,
+      // Без этого экранная разбивка не знала о «Компактной разбивке»: каждая пустая строка
+      // становилась отдельным пустым блоком в «Расставить» и раздвигала блоки на целую строку.
+      compactLayout: settings.compactLayout,
       seed: settings.seed,
       directionChance: 0,
       wordFrequency: settings.wordFrequency,
@@ -380,6 +383,7 @@ export default function App({ active = true }: { active?: boolean }) {
     settings.writingStartPage,
     settings.writingStartPositions,
       settings.pageOrientation,
+      settings.compactLayout,
       settings.seed,
       settings.directionChance,
       settings.wordFrequency,
@@ -750,7 +754,8 @@ export default function App({ active = true }: { active?: boolean }) {
   const layoutOverrides = useMemo(
     () => layoutOverridesFrom(studio),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [studio.separateLetters, studio.freeLineSpacing, studio.geometry.centerGapEnabled, studio.geometry.centerGapMm, studio.geometry.lineStepMm],
+    [studio.separateLetters, studio.freeLineSpacing, studio.geometry.centerGapEnabled, studio.geometry.centerGapMm, studio.geometry.lineStepMm,
+      studio.paragraphGapEnabled, studio.paragraphGapMm],
   );
   const plotterWorkspace = useIntegratedPlotter({
     enabled: plotterEnabled || workspaceMode !== "document",
@@ -769,6 +774,8 @@ export default function App({ active = true }: { active?: boolean }) {
   });
   // «Расставить» при GFont: рамки блоков измеряются самим шрифтом, а не экранным текстом.
   const measuredFramesKey = useRef("");
+  // Блок отпустили или сбросили: остальные блоки заново обтекают сдвинутые руками.
+  const [manualReflow, setManualReflow] = useState(0);
   useEffect(() => {
     if (!arrangeWithGfont) {
       measuredFramesKey.current = "";
@@ -777,7 +784,7 @@ export default function App({ active = true }: { active?: boolean }) {
     const key = JSON.stringify([
       manualPages.map((blocks) => blocks.map((block) => block.id)),
       settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed,
-      settings.marginLeft, settings.marginTop, settings.textWidth, studio.freeLineSpacing, studio.geometry.lineStepMm,
+      settings.marginLeft, settings.marginTop, settings.textWidth, settings.paragraphGap, layoutOverrides, manualReflow,
     ]);
     if (measuredFramesKey.current === key || !plotterWorkspace.measureBlockFrames) return undefined;
     measuredFramesKey.current = key;
@@ -806,7 +813,7 @@ export default function App({ active = true }: { active?: boolean }) {
     });
     return () => { cancelled = true; if (!finished) measuredFramesKey.current = ""; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arrangeWithGfont, manualPages, plotterWorkspace.measureBlockFrames, settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed, settings.marginLeft, settings.marginTop, settings.textWidth, studio.freeLineSpacing, studio.geometry.lineStepMm]);
+  }, [arrangeWithGfont, manualPages, plotterWorkspace.measureBlockFrames, settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed, settings.marginLeft, settings.marginTop, settings.textWidth, settings.paragraphGap, layoutOverrides, manualReflow]);
   // Геометрия превью «Лист и размеры» берётся из той же миллиметровой раскладки, по которой строится задание.
   const gostGeometry = useMemo(
     () => previewGeometry(layoutMetrics, plotterWorkspace.activeLayout?.page, settings.pageSize === "NotebookSpread"),
@@ -821,17 +828,19 @@ export default function App({ active = true }: { active?: boolean }) {
       setActiveSheetIndex(plotterWorkspace.plotter.printingSheet);
   }, [plotterWorkspace.running, plotterWorkspace.plotter.printingSheet]);
   const updateManualBlock = useCallback((originPage, blockId, patch) => {
-    setManualLayouts((current) => ({
-      ...current,
-      [originPage]: {
-        ...(current[originPage] || {}),
-        [blockId]: {
-          ...(current[originPage]?.[blockId] || {}),
-          ...patch,
-          dirty: true,
-        },
-      },
-    }));
+    setManualLayouts((current) => {
+      const next = {
+        ...(current[originPage]?.[blockId] || {}),
+        ...patch,
+        dirty: true,
+      };
+      // Высоту задали руками: запас измеренной рамки под подвес больше не действует.
+      if ("height" in patch) delete next.fitHeight;
+      return {
+        ...current,
+        [originPage]: { ...(current[originPage] || {}), [blockId]: next },
+      };
+    });
   }, []);
   const measureManualBlocks = useCallback((pageIndex, measurements) => {
     setManualLayouts((current) => {
@@ -867,9 +876,11 @@ export default function App({ active = true }: { active?: boolean }) {
       delete pageLayout[blockId];
       return { ...current, [pageIndex]: pageLayout };
     });
+    setManualReflow((value) => value + 1);
   }, []);
   const commitManualBlock = useCallback(
     (originPage, blockId, layout) => {
+      setManualReflow((value) => value + 1);
       if (sourceMode !== "markdown" || !blockId.startsWith("md-")) return;
       setMarkdown((current) =>
         updatePlacementDirective(current, blockId.slice(3), layout),

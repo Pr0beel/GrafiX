@@ -22,6 +22,10 @@ export interface StudioSettings {
   separateLetters: boolean;
   /** Свободный межстрочный шаг в мм (geometry.lineStepMm) вместо шага раскладки по клетке. */
   freeLineSpacing: boolean;
+  /** Отступ между абзацами задаётся в мм (paragraphGapMm) вместо процента от шага строк. */
+  paragraphGapEnabled: boolean;
+  /** Свободное место после абзаца, мм. */
+  paragraphGapMm: number;
   unit: LengthUnit;
 }
 
@@ -33,6 +37,8 @@ export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   showTravelMoves: true,
   separateLetters: false,
   freeLineSpacing: false,
+  paragraphGapEnabled: false,
+  paragraphGapMm: 5,
   unit: 'mm',
 };
 
@@ -80,6 +86,8 @@ export function normalizeStudioSettings(input: unknown): StudioSettings {
     showTravelMoves: typeof source.showTravelMoves === 'boolean' ? source.showTravelMoves : defaults.showTravelMoves,
     separateLetters: typeof source.separateLetters === 'boolean' ? source.separateLetters : defaults.separateLetters,
     freeLineSpacing: typeof source.freeLineSpacing === 'boolean' ? source.freeLineSpacing : defaults.freeLineSpacing,
+    paragraphGapEnabled: typeof source.paragraphGapEnabled === 'boolean' ? source.paragraphGapEnabled : defaults.paragraphGapEnabled,
+    paragraphGapMm: finite(source.paragraphGapMm, defaults.paragraphGapMm, 0, 1000),
     unit: source.unit === 'cm' ? 'cm' : 'mm',
   };
 }
@@ -103,6 +111,8 @@ export interface LayoutOverrides {
   centerGapMm: number;
   /** Свободный шаг строк, мм (может быть 0); null — шаг раскладки. */
   lineStepMm: number | null;
+  /** Свободное место после абзаца, мм (может быть 0); null — «Интервал после абзаца» в процентах. */
+  paragraphGapMm: number | null;
 }
 
 export function layoutOverridesFrom(settings: StudioSettings): LayoutOverrides {
@@ -110,5 +120,6 @@ export function layoutOverridesFrom(settings: StudioSettings): LayoutOverrides {
     separateLetters: settings.separateLetters,
     centerGapMm: settings.geometry.centerGapEnabled ? settings.geometry.centerGapMm : 0,
     lineStepMm: settings.freeLineSpacing ? settings.geometry.lineStepMm : null,
+    paragraphGapMm: settings.paragraphGapEnabled ? settings.paragraphGapMm : null,
   };
 }

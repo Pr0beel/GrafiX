@@ -5,6 +5,27 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
+/**
+ * Область страницы для броска блока. У разворота тетради обе страницы лежат на одном листе (.paper):
+ * каждой принадлежит своя половина, иначе правая страница никогда не становилась целью и блок
+ * застревал на сгибе.
+ */
+function pageBounds(page: HTMLElement) {
+  const paper = page.closest<HTMLElement>(".paper");
+  const bounds = (paper || page).getBoundingClientRect();
+  if (!paper || paper.querySelectorAll(".manual-page-content[data-page-index]").length < 2)
+    return bounds;
+  const middle = bounds.left + bounds.width / 2;
+  const content = page.getBoundingClientRect();
+  const onRight = content.left + content.width / 2 > middle;
+  return {
+    left: onRight ? middle : bounds.left,
+    right: onRight ? bounds.right : middle,
+    top: bounds.top,
+    bottom: bounds.bottom,
+  };
+}
+
 function findPageAtPoint(
   clientX: number,
   clientY: number,
@@ -15,7 +36,7 @@ function findPageAtPoint(
     ),
   ];
   const geometricTarget = pages.find((page) => {
-    const bounds = (page.closest(".paper") || page).getBoundingClientRect();
+    const bounds = pageBounds(page);
     return (
       clientX >= bounds.left &&
       clientX <= bounds.right &&

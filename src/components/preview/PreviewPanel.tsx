@@ -213,7 +213,11 @@ export default function PreviewPanel({
           onClick={() => setManualEditing((value) => !value)}
         >
           <Icon name="move" />
-          <span className="oh-collapsible-label">{manualEditing ? "Готово" : "Расставить"}</span>
+          {/* Обе подписи занимают одно место: кнопка не меняет ширину, и панель не уезжает из-под курсора. */}
+          <span className="oh-collapsible-label oh-stable-label">
+            <span aria-hidden={manualEditing}>Расставить</span>
+            <span aria-hidden={!manualEditing}>Готово</span>
+          </span>
         </button>
         {!plotterWorkspace.running && (
           <button className="oh-button is-quiet" type="button" onClick={reshuffle} aria-label="Перемешать" title="Новое зерно случайности: текст останется прежним">

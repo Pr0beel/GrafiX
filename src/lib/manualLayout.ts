@@ -50,6 +50,8 @@ export function htmlToManualBlocks(html, pageIndex, includePlotterText = true) {
         ? `md-${layoutId}`
         : `${pageIndex}-${index}-${hash(blockHtml)}`,
       originPage: pageIndex,
+      // Порядок блока на исходной странице: из него берётся зерно случайности при замере и записи.
+      order: index,
       html: blockHtml,
       text,
       kind,

@@ -800,6 +800,17 @@
   }
 }
 
+/* Переключаемая подпись («Расставить» / «Готово»): ширина по длинной, видна текущая. */
+:root:root .oh-stable-label {
+  display: inline-grid;
+}
+:root:root .oh-stable-label > span {
+  grid-area: 1 / 1;
+}
+:root:root .oh-stable-label > span[aria-hidden="true"] {
+  visibility: hidden;
+}
+
 /* Narrow sheet area: keep the icons, drop the labels. */
 @container (max-width: 820px) {
   :root:root .preview-toolbar .oh-collapsible-label {
