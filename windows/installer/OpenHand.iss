@@ -1,5 +1,8 @@
 #define AppName "OpenHand"
-#define AppVersion "1.0.0"
+; build-release.ps1 passes /DAppVersion from package.json.
+#ifndef AppVersion
+#define AppVersion "0.6.0"
+#endif
 #define AppPublisher "OpenHand contributors"
 #define AppExecutable "OpenHand.exe"
 

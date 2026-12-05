@@ -31,6 +31,7 @@ import { getPageMetrics } from "./lib/pagination";
 import {
   arrangeManualPages,
   createManualPages,
+  isPlacedBlock,
   updatePlacementDirective,
 } from "./lib/manualLayout";
 import {
@@ -662,13 +663,13 @@ export default function App({ active = true }: { active?: boolean }) {
   );
   const hasIntentionalPlacement = useMemo(
     () =>
-      plotterPageBlocks.some((blocks) =>
-        blocks.some((block) => block.defaultLayout || block.layout?.dirty),
-      ),
+      plotterPageBlocks.some((blocks) => blocks.some(isPlacedBlock)),
     [plotterPageBlocks],
   );
+  // Arranging blocks lays out every page block by block (see useIntegratedPlotter).
+  const arrangingBlocks = manualEditing && plotterEnabled;
   const plotterPageTexts = useMemo(() => {
-    if (!hasIntentionalPlacement) return [renderedDocumentText || activeSource];
+    if (!hasIntentionalPlacement && !arrangingBlocks) return [renderedDocumentText || activeSource];
     if (!renderedPageTexts.length) return [activeSource];
     // A page that lost or gained a moved block must not repeat its original text:
     // build it from the blocks that actually sit on it.
@@ -678,10 +679,11 @@ export default function App({ active = true }: { active?: boolean }) {
         blocks.every((block) => block.originPage === pageIndex);
       return unchanged
         ? renderedPageTexts[pageIndex] || ""
-        : blocks.map((block) => block.text).filter(Boolean).join("\n\n");
+        : blocks.map((block) => block.text).filter(Boolean).join("\n");
     });
   }, [
     activeSource,
+    arrangingBlocks,
     hasIntentionalPlacement,
     manualPages,
     plotterPageBlocks,
@@ -689,8 +691,8 @@ export default function App({ active = true }: { active?: boolean }) {
     renderedPageTexts,
   ]);
   const plotterLayoutBlocks = useMemo(
-    () => (hasIntentionalPlacement ? plotterPageBlocks : [[]]),
-    [hasIntentionalPlacement, plotterPageBlocks],
+    () => (hasIntentionalPlacement || arrangingBlocks ? plotterPageBlocks : [[]]),
+    [arrangingBlocks, hasIntentionalPlacement, plotterPageBlocks],
   );
   const plotterWorkspace = useIntegratedPlotter({
     enabled: plotterEnabled || workspaceMode !== "document",
@@ -698,6 +700,7 @@ export default function App({ active = true }: { active?: boolean }) {
     customFont: customPlotterFont,
     pageTexts: plotterPageTexts,
     pageBlocks: plotterLayoutBlocks,
+    blockMode: arrangingBlocks,
     settings: deferredSettings,
     metrics: layoutMetrics,
     activeSheetIndex,
@@ -751,6 +754,31 @@ export default function App({ active = true }: { active?: boolean }) {
         }
       });
       return changed ? next : current;
+    });
+  }, []);
+  // Fixes the blocks of a sheet at the frames they are written in right now.
+  const pinManualBlocks = useCallback((pageIndex, pins) => {
+    setManualLayouts((current) => {
+      const next = { ...current };
+      Object.entries(pins as Record<string, Record<string, any>>).forEach(([blockId, pin]) => {
+        const { originPage: origin, ...frame } = pin;
+        const originPage = Number.isFinite(origin) ? origin : pageIndex;
+        const existing = next[originPage]?.[blockId];
+        if (existing?.dirty) return;
+        next[originPage] = {
+          ...(next[originPage] || {}),
+          [blockId]: {
+            rotation: 0,
+            align: "left",
+            noWrap: false,
+            ...(existing || {}),
+            ...frame,
+            pageIndex,
+            dirty: true,
+          },
+        };
+      });
+      return next;
     });
   }, []);
   const resetManualBlock = useCallback((pageIndex, blockId) => {
@@ -924,6 +952,7 @@ export default function App({ active = true }: { active?: boolean }) {
             onUpdateManualBlock={updateManualBlock}
             onCommitManualBlock={commitManualBlock}
             onMeasureManualBlocks={measureManualBlocks}
+            onPinManualBlocks={pinManualBlocks}
             onResetManualBlock={resetManualBlock}
             settings={settings}
             metrics={metrics}

@@ -39,6 +39,9 @@ struct openhandApp: App {
         }
         .defaultSize(width: 1440, height: 900)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Проверить обновления…") { UpdateChecker.shared.check(userInitiated: true) }
+            }
             CommandGroup(replacing: .help) {
                 Link("Связаться с разработчиком", destination: URL(string: "https://renothingg.github.io/?contact")!)
             }

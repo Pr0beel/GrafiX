@@ -318,6 +318,12 @@ export function usePlotter() {
             }
             if (/^(ok|OK)\b/.test(line)) settlePending(line);
             else if (/^(error|ALARM)/i.test(line)) settlePending(line, true);
+            else if (profileRef.current === "ebb") {
+              // EBB reports failures as "!8 Err: …" and answers V with a bare
+              // version line instead of OK; both would otherwise time out.
+              if (/^!\s*\d*\s*Err/i.test(line)) settlePending(line, true);
+              else if (/^V$/i.test(pendingRef.current[0]?.command?.trim() || "") && /^EBB/i.test(line)) settlePending(line);
+            }
           }
         }
       } catch (error) {
@@ -511,6 +517,8 @@ export function usePlotter() {
       const virtual = options.connectionType === "virtual";
       if (virtual && profile !== "grbl")
         throw new Error("Виртуальный плоттер работает с прошивкой GRBL. Выберите GRBL в поле «Прошивка».");
+      if (virtual && options.penMode !== undefined && options.penMode !== "stepper")
+        throw new Error("Виртуальный плоттер имитирует шаговый подъём пера по Z. Выберите механизм «Шаговый двигатель · Z».");
       if (!supported && !virtual)
         throw new Error(
           "Web Serial недоступен. Используйте Chrome или Edge по HTTPS/localhost.",
@@ -1086,6 +1094,8 @@ export function usePlotter() {
   }, [cancelPaperWait, log, saveRecovery, writeRaw, realtime]);
 
   const stop = useCallback(() => halt(false), [halt]);
+  /** Read at the moment of a key press: an open link, a connection attempt or a STOP still being sent. */
+  const hasLink = useCallback(() => Boolean(writerRef.current || connectingRef.current || stopInFlightRef.current), []);
   haltFailedJobRef.current = () => halt(true);
 
   const freshIdleReport = useCallback(async (needsPosition = false, allowHomingAlarm = false): Promise<GrblStatus | null> => {
@@ -1248,6 +1258,7 @@ export function usePlotter() {
     pause,
     resume,
     stop,
+    hasLink,
     emergencyStopped,
     stopNotice,
     releaseEmergencyStop: async () => {

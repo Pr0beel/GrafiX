@@ -63,6 +63,13 @@ final class NativeCloseGuard: NSObject, NSWindowDelegate {
 @MainActor
 final class OpenHandLifecycle: NSObject, NSApplicationDelegate {
     private var terminating = false
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Let the interface settle before any network request or prompt.
+        Task {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            UpdateChecker.shared.checkAutomaticallyIfDue()
+        }
+    }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminating else { return .terminateLater }
         let bridges = NativeBridge.liveBridges.allObjects.filter { $0.needsShutdown }

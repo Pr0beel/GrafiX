@@ -9,6 +9,7 @@ import { DEFAULT_AUTOMATIC_PEN_LIFT_MM, MAX_PEN_JOG_MM, PEN_TEST_STEP_MM, automa
 import { endDirection, hoverPosition, penAxis, rollDistance, softTouchSeconds, usesSoftTouch, writingHeights } from "./penTouch";
 import { chooseForm, planConnectedForms, withoutLeadIn, formGlyph, letterPosition, trajectoryFingerprint, mergeTrajectoryReports, clearanceShift, type LetterForm, type JoinAnchor } from '../font-builder/letterForms';
 import { layoutFormula } from "./mathLayout";
+import { isPlacedBlock } from "../lib/manualLayout";
 import { NOTEBOOK_CELL_MM, isNotebookSpread, notebookColumn, notebookLinePitchPx, snapDownToRule, snapLineAdvance } from "../lib/notebookGrid";
 import {
   PLOTTER_ALIGN_MARKS,
@@ -1687,6 +1688,19 @@ export async function layoutText(
   return { strokes, missing: [...missing], clipped, overflowText, endBaseline: baseline, trajectoryReport: [...repetition.values()].map(r => ({ character: r.character, count: r.count, distinct: r.shapes.size, shapes: [...r.shapes] })).sort((a, b) => b.count / b.distinct - a.count / a.distinct) };
 }
 
+function textGapAfter(text: string, page: any, config: any) {
+  const trimmed = String(text || "").replace(/\s+$/u, "");
+  const last = trimmed.slice(-1);
+  if (last === PLOTTER_PARAGRAPH_MARKS.end)
+    return page.lineHeight * structureValue(config, "paragraphGap") / 100;
+  if (last === PLOTTER_HEADING_MARKS.h1End) return page.lineHeight * 0.18;
+  if (last === PLOTTER_HEADING_MARKS.h2End) return page.lineHeight * 0.1;
+  if (([PLOTTER_HEADING_MARKS.h3End, PLOTTER_HEADING_MARKS.h4End,
+    PLOTTER_HEADING_MARKS.h5End, PLOTTER_HEADING_MARKS.h6End] as string[]).includes(last))
+    return page.lineHeight * 0.05;
+  return 0;
+}
+
 export async function layoutBlocks(
   blocks: any[],
   font: any,
@@ -1697,18 +1711,27 @@ export async function layoutBlocks(
   const missing = new Set<string>();
   const clippedItems = [];
   const reports = [];
+  // Frames in preview pixels, relative to the page's text area: the block
+  // editor draws them over the very handwriting that was laid out here.
+  const frames: Record<string, { x: number; y: number; width: number; height: number }> = {};
   let clipped = false;
+  const areaWidth = Math.max(8, page.pageWidth - page.left - page.right);
+  // Blocks that nobody placed follow each other like ordinary lines of text.
+  let flowBaseline = page.top + page.fontSize;
 
   for (const [index, block] of blocks.entries()) {
-    const layout = block.layout || {
-      x: 0,
-      y: ((index * page.lineHeight) / PX_TO_MM) * 1.4,
-      width: (page.pageWidth - page.left - page.right) / PX_TO_MM,
-      height: (page.lineHeight / PX_TO_MM) * 1.5,
-      rotation: 0,
-      align: "left",
-      noWrap: false,
-    };
+    const placed = isPlacedBlock(block);
+    const layout = placed
+      ? block.layout
+      : {
+          x: 0,
+          y: (flowBaseline - page.fontSize - page.top) / PX_TO_MM,
+          width: areaWidth / PX_TO_MM,
+          height: page.lineHeight / PX_TO_MM,
+          rotation: 0,
+          align: "left",
+          noWrap: false,
+        };
     const left = page.left + Number(layout.x || 0) * PX_TO_MM;
     const top = page.top + Number(layout.y || 0) * PX_TO_MM;
     const width = Math.max(8, Number(layout.width || 240) * PX_TO_MM);
@@ -1732,7 +1755,9 @@ export async function layoutBlocks(
       right: layout.noWrap
         ? -page.pageWidth * 3
         : page.pageWidth - left - width,
-      bottom: Math.max(0, page.pageHeight - top - height),
+      // A handwriting font may need more lines than the frame was drawn for:
+      // the text grows downwards instead of silently losing its end.
+      bottom: page.bottom,
     };
     const result = await layoutText(markedText, font, blockPage, {
       ...config,
@@ -1740,7 +1765,7 @@ export async function layoutBlocks(
       evolutionPageTop: page.top,
       evolutionPageBottom: page.pageHeight - (page.bottom || 0),
       noWrap: layout.noWrap,
-      fillBlockDrawing: block.kind === "svg" && Boolean(block.layout),
+      fillBlockDrawing: block.kind === "svg" && placed,
     });
     result.missing.forEach((char) => missing.add(char));
     reports.push(...result.trajectoryReport);
@@ -1774,9 +1799,7 @@ export async function layoutBlocks(
       points.some(
         (point) =>
           point.x < left - tolerance ||
-          point.x > left + width + tolerance ||
-          point.y < top - tolerance ||
-          point.y > top + height + tolerance,
+          point.x > left + width + tolerance,
       );
     if (result.clipped || outsidePage || outsideBlock) {
       clipped = true;
@@ -1793,9 +1816,26 @@ export async function layoutBlocks(
         ),
       ),
     );
+
+    // Line boxes like on screen: down to where the next line would start, so
+    // frames of consecutive blocks touch instead of overlapping by descenders.
+    const lineBoxBottom = Math.max(top + page.fontSize, Number(result.endBaseline) || 0) +
+      Math.max(0, page.lineHeight - page.fontSize);
+    const frameHeight = placed ? height : lineBoxBottom - top;
+    if (block.id)
+      frames[block.id] = {
+        x: (left - page.left) / PX_TO_MM,
+        y: (top - page.top) / PX_TO_MM,
+        width: width / PX_TO_MM,
+        height: Math.max(24, frameHeight / PX_TO_MM),
+      };
+    if (!placed) {
+      const lastBaseline = Math.max(top + page.fontSize, Number(result.endBaseline) || 0);
+      flowBaseline = lastBaseline + page.lineHeight + textGapAfter(block.text, page, config);
+    }
   }
 
-  return { strokes, missing: [...missing], clipped, clippedItems, trajectoryReport: mergeTrajectoryReports(reports) };
+  return { strokes, missing: [...missing], clipped, clippedItems, frames, trajectoryReport: mergeTrajectoryReports(reports) };
 }
 
 function number(value, digits = 3) {
@@ -1942,6 +1982,14 @@ function penCommand(up, config) {
     return `G1G90G94Z${number(stepperPosition)}F${automaticPenSpeed(config)}`;
   if (config.penMode === "laser") return up ? "M5" : `M3S${config.laserPower}`;
   return `M3S${Math.round(up ? config.penUp : config.penDown)}`;
+}
+
+// EBB keeps its own servo positions: SP,1/SP,0 only select "up" or "down".
+// Send the profile's positions first, otherwise the settings have no effect.
+export function ebbServoCommands(config) {
+  if (config.profile !== "ebb") return [];
+  const position = (value) => Math.max(1, Math.min(65535, Math.round(Number(value) || 1)));
+  return [`SC,4,${position(config.penUp)}`, `SC,5,${position(config.penDown)}`];
 }
 
 // The ball needs a moment of slow travel to start rolling: at full speed the
@@ -2264,6 +2312,7 @@ export function compilePlotJob(strokes, config) {
   let penLifts = 0;
 
   if (config.profile !== "ebb") commands.push(...coordinateFrameCommands(config));
+  else commands.push(...ebbServoCommands(config));
   addPen(true);
   penChanges += 1;
 
@@ -2514,7 +2563,7 @@ export function createPageJogCommands(dx, dy, config) {
 }
 
 export function createPenCommand(up, config) {
-  return [...coordinateFrameCommands(config), penCommand(up, config)];
+  return [...coordinateFrameCommands(config), ...ebbServoCommands(config), penCommand(up, config)];
 }
 
 export function createPenReferenceCommands(config, position: "up" | "down" = "up") {

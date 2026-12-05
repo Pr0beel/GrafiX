@@ -108,7 +108,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                 value={config.connectionType}
                 disabled={connected}
                 onChange={(event) =>
-                  workspace.updateConfig("connectionType", event.target.value)
+                  workspace.changeTransport(event.target.value)
                 }
               >
                 <option value="serial">USB / Bluetooth Serial</option>
@@ -279,7 +279,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                 disabled={
                   !enabled ||
                   (!plotter.supported && config.connectionType !== "virtual") ||
-                  (config.connectionType === "virtual" && config.profile !== "grbl") ||
+                  (config.connectionType === "virtual" && (config.profile !== "grbl" || config.penMode !== "stepper")) ||
                   plotter.status === "connecting" ||
                   (config.connectionType === "network" &&
                     (!plotter.networkSupported ||
@@ -304,8 +304,16 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
                 Отключить
               </button>
             )}
-            {config.connectionType === "virtual" && config.profile !== "grbl" && (
-              <p className="plotter-warning">Виртуальный плоттер повторяет GRBL с шаговым подъёмом пера. Выберите прошивку GRBL.</p>
+            {config.connectionType === "virtual" && (config.profile !== "grbl" || config.penMode !== "stepper") && (
+              <p className="plotter-warning">
+                Виртуальный плоттер повторяет GRBL с шаговым подъёмом пера по оси Z: команды сервопривода и лазера он не
+                исполняет, и лист останется пустым.{" "}
+                {!connected && (
+                  <button className="oh-link-button" type="button" onClick={() => workspace.changeTransport("virtual")}>
+                    Переключить на GRBL и шаговый подъём
+                  </button>
+                )}
+              </p>
             )}
             {!plotter.supported && config.connectionType !== "virtual" && (
               <p className="plotter-warning">

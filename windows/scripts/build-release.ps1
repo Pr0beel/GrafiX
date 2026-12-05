@@ -12,6 +12,15 @@ $projectDirectory = Split-Path -Parent $windowsDirectory
 $buildDirectory = Join-Path $windowsDirectory 'build'
 $publishDirectory = Join-Path $buildDirectory "OpenHand-$Runtime"
 $archivePath = Join-Path $buildDirectory "OpenHand-$Runtime.zip"
+# The asset name the in-app updater looks for on the GitHub release.
+$releaseExecutableName = if ($Runtime -eq 'win-arm64') { 'OpenHand-arm64.exe' } else { 'OpenHand.exe' }
+$releaseExecutable = Join-Path $buildDirectory $releaseExecutableName
+
+# One version for every build: package.json. The release tag must be v<version>.
+$version = (Get-Content -Raw -LiteralPath (Join-Path $projectDirectory 'package.json') | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+$') {
+    throw "package.json version '$version' must look like 1.2.3."
+}
 
 Push-Location $projectDirectory
 try {
@@ -22,14 +31,21 @@ try {
         }
     }
 
+    if (Test-Path -LiteralPath $publishDirectory) {
+        Remove-Item -LiteralPath $publishDirectory -Recurse -Force
+    }
     & dotnet publish (Join-Path $windowsDirectory 'OpenHand.csproj') `
         --configuration Release `
         --runtime $Runtime `
         --self-contained true `
-        --output $publishDirectory
+        --output $publishDirectory `
+        "-p:Version=$version"
     if ($LASTEXITCODE -ne 0) {
         throw "Windows build failed with exit code $LASTEXITCODE."
     }
+
+    # OpenHand.exe carries the interface inside and runs without the other files.
+    Copy-Item -LiteralPath (Join-Path $publishDirectory 'OpenHand.exe') -Destination $releaseExecutable -Force
 
     if (Test-Path -LiteralPath $archivePath) {
         Remove-Item -LiteralPath $archivePath -Force
@@ -46,7 +62,7 @@ try {
         Where-Object { Test-Path -LiteralPath $_ } |
         Select-Object -First 1
     if ($innoSetup) {
-        & $innoSetup (Join-Path $windowsDirectory 'installer\OpenHand.iss')
+        & $innoSetup "/DAppVersion=$version" (Join-Path $windowsDirectory 'installer\OpenHand.iss')
         if ($LASTEXITCODE -ne 0) {
             throw "Installer build failed with exit code $LASTEXITCODE."
         }
@@ -56,8 +72,10 @@ finally {
     Pop-Location
 }
 
-Write-Output "Ready: $publishDirectory"
+Write-Output "Version: $version (release tag v$version)"
+Write-Output "Program: $releaseExecutable"
 Write-Output "Archive: $archivePath"
 if (-not $innoSetup) {
     Write-Output "Inno Setup 6 was not found; portable ZIP was created without Setup.exe."
 }
+Write-Output "Upload $releaseExecutableName to the GitHub release so the in-app updater finds it."

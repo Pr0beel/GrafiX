@@ -26,6 +26,7 @@ export default function PreviewPanel({
   onUpdateManualBlock,
   onCommitManualBlock,
   onMeasureManualBlocks,
+  onPinManualBlocks,
   onResetManualBlock,
   settings,
   metrics,
@@ -101,6 +102,32 @@ export default function PreviewPanel({
   }, [manualPages, selectedBlock]);
   useEffect(() => () => cancelAnimationFrame(activeSheetFrameRef.current), []);
   const sheetCount = displayedPages.length;
+  const blockLayer = (pageIndex: number, left: number, frames?: Record<string, any>) => {
+    const top = writingStartY(settings, metrics.height, pageIndex);
+    return (
+      <ManualPageContent
+        key={`blocks-${pageIndex}`}
+        blocks={manualPages[pageIndex] || []}
+        pageIndex={pageIndex}
+        editing={manualEditing}
+        selected={selectedBlock}
+        zoom={settings.zoom}
+        frames={frames}
+        onSelect={setSelectedBlock}
+        onUpdate={onUpdateManualBlock}
+        onCommit={onCommitManualBlock}
+        onMeasure={onMeasureManualBlocks}
+        onPin={onPinManualBlocks}
+        contentStyle={{
+          top,
+          left,
+          width: metrics.contentWidth,
+          height: Math.max(20, metrics.height - top - settings.marginBottom),
+          transform: `rotate(${settings.textRotation}deg)`,
+        }}
+      />
+    );
+  };
   const goToSheet = (index: number) => {
     const target = Math.max(0, Math.min(sheetCount - 1, index));
     const shell = previewRef.current?.querySelector(`[data-sheet-index="${target}"]`) as HTMLElement | null;
@@ -257,7 +284,7 @@ export default function PreviewPanel({
                 }}
               >
                 <article
-                  className={`paper ${plotterMode && !manualEditing ? "trajectory-paper" : ""} ${manualEditing ? "manual-editing" : ""} ${settings.ruledPaper || settings.pageSize.startsWith("Notebook") ? "ruled" : ""} ${settings.pageSize.startsWith("Notebook") ? "notebook-paper" : ""} ${settings.pageSize === "NotebookSpread" ? "notebook-spread" : ""} ${settings.pageSize === "Notebook" ? (index % 2 === 0 ? "notebook-right-page" : "notebook-left-page") : ""}`}
+                  className={`paper ${plotterMode ? "trajectory-paper" : ""} ${manualEditing ? "manual-editing" : ""} ${settings.ruledPaper || settings.pageSize.startsWith("Notebook") ? "ruled" : ""} ${settings.pageSize.startsWith("Notebook") ? "notebook-paper" : ""} ${settings.pageSize === "NotebookSpread" ? "notebook-spread" : ""} ${settings.pageSize === "Notebook" ? (index % 2 === 0 ? "notebook-right-page" : "notebook-left-page") : ""}`}
                   style={{
                     width: metrics.width,
                     height: metrics.height,
@@ -273,8 +300,8 @@ export default function PreviewPanel({
                     "--rule-size": `${settings.fontSize * settings.lineHeight}px`,
                   }}
                 >
-                  {settings.paperTexture && (!plotterMode || manualEditing) && <div className="paper-grain" aria-hidden="true" />}
-                  {plotterMode && !manualEditing ? (
+                  {settings.paperTexture && !plotterMode && <div className="paper-grain" aria-hidden="true" />}
+                  {plotterMode ? (
                     <>
                       <PlotterPaper
                         layout={plotterWorkspace.layouts[index]}
@@ -282,73 +309,35 @@ export default function PreviewPanel({
                         metrics={metrics}
                         pageIndex={index}
                         playback={
-                          index === plotterWorkspace.activeIndex
+                          !manualEditing && index === plotterWorkspace.activeIndex
                             ? plotterWorkspace.playback
                             : null
                         }
                         startPoint={
+                          !manualEditing &&
                           index === plotterWorkspace.activeIndex &&
                           !plotterWorkspace.running
                             ? plotterWorkspace.job?.strokes?.[0]?.[0] || null
                             : null
                         }
                       />
-                      {plotterWorkspace.busy && (
+                      {plotterWorkspace.busy && !manualEditing && (
                         <div className="integrated-plotter-loading">
                           Строю траекторию…
                         </div>
                       )}
+                      {/* Frames go over the handwriting itself: arranging must not
+                          swap the pen font for a screen font. */}
+                      {manualEditing && blockLayer(firstPageIndex, left, plotterWorkspace.layouts[index]?.frames || {})}
+                      {manualEditing && isNotebookSpread &&
+                        blockLayer(firstPageIndex + 1, notebookColumn(settings, metrics.width, "right").left,
+                          plotterWorkspace.layouts[index]?.rightFrames || {})}
                     </>
                   ) : (
                     <>
-                      <ManualPageContent
-                        blocks={manualPages[firstPageIndex] || []}
-                        pageIndex={firstPageIndex}
-                        editing={manualEditing}
-                        selected={selectedBlock}
-                        zoom={settings.zoom}
-                        onSelect={setSelectedBlock}
-                        onUpdate={onUpdateManualBlock}
-                        onCommit={onCommitManualBlock}
-                        onMeasure={onMeasureManualBlocks}
-                        contentStyle={{
-                          top: writingStartY(settings, metrics.height, firstPageIndex),
-                          left,
-                          width: metrics.contentWidth,
-                          height: Math.max(
-                            20,
-                            metrics.height -
-                              writingStartY(settings, metrics.height, firstPageIndex) -
-                              settings.marginBottom,
-                          ),
-                          transform: `rotate(${settings.textRotation}deg)`,
-                        }}
-                      />
-                      {isNotebookSpread && (
-                        <ManualPageContent
-                          blocks={manualPages[firstPageIndex + 1] || []}
-                          pageIndex={firstPageIndex + 1}
-                          editing={manualEditing}
-                          selected={selectedBlock}
-                          zoom={settings.zoom}
-                          onSelect={setSelectedBlock}
-                          onUpdate={onUpdateManualBlock}
-                          onCommit={onCommitManualBlock}
-                          onMeasure={onMeasureManualBlocks}
-                          contentStyle={{
-                            top: writingStartY(settings, metrics.height, firstPageIndex + 1),
-                            left: notebookColumn(settings, metrics.width, "right").left,
-                            width: metrics.contentWidth,
-                            height: Math.max(
-                              20,
-                              metrics.height -
-                                writingStartY(settings, metrics.height, firstPageIndex + 1) -
-                                settings.marginBottom,
-                            ),
-                            transform: `rotate(${settings.textRotation}deg)`,
-                          }}
-                        />
-                      )}
+                      {blockLayer(firstPageIndex, left)}
+                      {isNotebookSpread &&
+                        blockLayer(firstPageIndex + 1, notebookColumn(settings, metrics.width, "right").left)}
                     </>
                   )}
                 </article>

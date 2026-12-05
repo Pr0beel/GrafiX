@@ -65,6 +65,11 @@ export function htmlToManualBlocks(html, pageIndex, includePlotterText = true) {
   });
 }
 
+/** A block the author has placed by hand (or by a :::place directive) keeps its frame. */
+export function isPlacedBlock(block: any) {
+  return Boolean(block?.layout && (block.layout.dirty || block.defaultLayout));
+}
+
 export function createManualPages(pages, includePlotterText = true) {
   return pages.map((html, pageIndex) =>
     htmlToManualBlocks(html, pageIndex, includePlotterText),

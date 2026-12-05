@@ -9,13 +9,15 @@
     <ApplicationIcon>app-icon.ico</ApplicationIcon>
     <AssemblyName>OpenHand</AssemblyName>
     <RootNamespace>OpenHand</RootNamespace>
-    <Version>1.0.0</Version>
+    <!-- build-release.ps1 passes the version from package.json; this is the fallback. -->
+    <Version>0.6.0</Version>
     <Authors>OpenHand contributors</Authors>
     <Description>Нативная Windows-оболочка OpenHand для управления пишущим плоттером.</Description>
     <Product>OpenHand</Product>
     <Copyright>Copyright © 2026 OpenHand contributors</Copyright>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
   </PropertyGroup>
 
@@ -24,12 +26,12 @@
     <PackageReference Include="System.IO.Ports" Version="10.0.10" />
   </ItemGroup>
 
+  <!-- The web interface travels inside OpenHand.exe (see WebAssets.cs), so the program runs on its own. -->
   <ItemGroup>
-    <Content Include="..\docs\**\*">
-      <Link>Web\%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
+    <WebAssetFile Include="..\docs\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="..\public\app-icon.png">
       <Link>app-icon.png</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -46,6 +48,19 @@
     <Error
       Condition="!Exists('..\docs\index.html')"
       Text="Не найдена web-сборка OpenHand. Выполните npm run build:web в корне проекта." />
+  </Target>
+
+  <Target Name="PackWebAssets" BeforeTargets="BeforeBuild" DependsOnTargets="ValidateWebAssets"
+          Inputs="@(WebAssetFile)"
+          Outputs="$(IntermediateOutputPath)OpenHand.Web.zip">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <ZipDirectory SourceDirectory="..\docs" DestinationFile="$(IntermediateOutputPath)OpenHand.Web.zip" Overwrite="true" />
+  </Target>
+
+  <Target Name="EmbedWebAssets" BeforeTargets="BeforeBuild" DependsOnTargets="PackWebAssets">
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)OpenHand.Web.zip" LogicalName="OpenHand.Web.zip" />
+    </ItemGroup>
   </Target>
 
   <Target Name="GenerateApplicationIcon" BeforeTargets="CoreCompile"

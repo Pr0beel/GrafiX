@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { normalizeBlockLayout } from "../../lib/manualLayout";
+import { isPlacedBlock, normalizeBlockLayout } from "../../lib/manualLayout";
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -44,11 +44,21 @@ export default function ManualPageContent({
   onUpdate,
   onCommit,
   onMeasure,
+  onPin,
+  frames,
 }: any) {
   const hostRef = useRef<HTMLDivElement>(null);
+  // Over pen trajectories the frames come from the handwriting layout itself,
+  // not from the screen font of the hidden HTML.
+  const overTrajectory = Boolean(frames);
+  const geometryOf = (block) => {
+    if (!overTrajectory || isPlacedBlock(block)) return block.layout || null;
+    const frame = frames[block.id];
+    return frame ? { ...frame, pageIndex } : null;
+  };
 
   useLayoutEffect(() => {
-    if (!editing || !hostRef.current) return;
+    if (!editing || overTrajectory || !hostRef.current) return;
     const measurements = {};
     hostRef.current
       .querySelectorAll<HTMLElement>("[data-manual-block]")
@@ -65,16 +75,29 @@ export default function ManualPageContent({
         };
       });
     if (Object.keys(measurements).length) onMeasure(pageIndex, measurements);
-  }, [blocks, editing, onMeasure, pageIndex]);
+  }, [blocks, editing, onMeasure, overTrajectory, pageIndex]);
 
   const beginInteraction = (event, block, mode) => {
     if (!editing) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    onSelect({ pageIndex, block });
     const originPage = block.originPage ?? pageIndex;
-    const current = normalizeBlockLayout(block.layout, { pageIndex });
+    const geometry = geometryOf(block);
+    if (overTrajectory && !isPlacedBlock(block)) {
+      if (!geometry) return;
+      // The first touch fixes every block of this sheet where it is written
+      // now, so moving one block never makes the others jump.
+      const pins = {};
+      blocks.forEach((item) => {
+        const frame = geometryOf(item);
+        if (frame && !isPlacedBlock(item))
+          pins[item.id] = { originPage: item.originPage ?? pageIndex, x: frame.x, y: frame.y, width: frame.width, height: frame.height };
+      });
+      onPin?.(pageIndex, pins);
+    }
+    const current = normalizeBlockLayout(geometry, { pageIndex });
+    onSelect({ pageIndex, block: { ...block, layout: { ...(block.layout || {}), ...current } } });
     const blockBounds = event.currentTarget.getBoundingClientRect();
     const scale = Math.max(0.1, zoom / 100);
     const start = {
@@ -180,13 +203,14 @@ export default function ManualPageContent({
   return (
     <div
       ref={hostRef}
-      className={`page-content markdown-body manual-page-content ${editing ? "is-editing" : ""}`}
+      className={`page-content markdown-body manual-page-content ${editing ? "is-editing" : ""} ${overTrajectory ? "is-over-trajectory" : ""}`}
       data-page-index={pageIndex}
       data-page-label={`Лист ${pageIndex + 1}`}
       style={contentStyle}
     >
       {blocks.map((block) => {
-        const layout = block.layout;
+        const layout = geometryOf(block);
+        if (overTrajectory && !layout) return null;
         const positioned = Boolean(layout);
         const active =
           selected?.pageIndex === pageIndex && selected?.block?.id === block.id;

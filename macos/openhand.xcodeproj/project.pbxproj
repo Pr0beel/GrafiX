@@ -265,7 +265,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 0.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.renothingg.openhand;
 				PRODUCT_NAME = OpenHand;
 				REGISTER_APP_GROUPS = YES;
@@ -301,7 +301,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 0.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.renothingg.openhand;
 				PRODUCT_NAME = OpenHand;
 				REGISTER_APP_GROUPS = YES;

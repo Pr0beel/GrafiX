@@ -45,8 +45,14 @@ export async function downloadBlob(blob: Blob, name: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
+  link.rel = "noopener";
+  link.style.display = "none";
+  // Firefox ignores clicks on detached links, and revoking the URL in the same
+  // task can cancel the download before the browser has read the blob.
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
   window.dispatchEvent(
     new CustomEvent("openhand:save-result", { detail: { name, saved: true } }),
   );

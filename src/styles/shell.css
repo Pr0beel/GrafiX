@@ -80,6 +80,26 @@
 :root:root .oh-header-host:empty {
   min-width: 8px;
 }
+/* Tools placed in the header keep their size: the header wraps to a second
+   row instead of drawing them over the plotter status. */
+:root:root .oh-header-host:not(:empty) {
+  min-width: min-content;
+}
+@media (max-width: 1000px) {
+  :root:root .workshop-file-tools .oh-title-input {
+    flex-basis: 160px;
+    min-width: 96px;
+  }
+  :root:root .workshop-file-tools > .oh-button > span:not(.svg-icon),
+  :root:root .workshop-file-tools .oh-menu > .oh-button > span:not(.svg-icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
 :root:root .oh-header .appearance-control {
   height: 32px;
   max-width: 150px;
@@ -1348,4 +1368,48 @@
   :root:root .preview-toolbar .oh-segmented {
     display: none;
   }
+}
+/* Sliders: the box covers the thumb, so the keyboard focus ring encloses the
+   whole control instead of a 4 px strip with the thumb sticking out of it. */
+:root:root input[type="range"] {
+  border-radius: 999px;
+}
+:root:root .range-control input[type="range"] {
+  height: 16px;
+  margin: -4px 0;
+}
+:root:root input[type="range"]:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+/* Theme menu: a check marks the active choice. */
+:root:root .appearance-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+:root:root .appearance-control > span:not(.svg-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root:root .appearance-popup {
+  min-width: 190px;
+}
+:root:root .appearance-popup > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:root:root .appearance-popup .oh-menu-check {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  visibility: hidden;
+}
+:root:root .appearance-popup > button.is-checked .oh-menu-check {
+  visibility: visible;
+}
+:root:root .appearance-popup > button.is-checked {
+  font-weight: 600;
 }

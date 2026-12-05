@@ -394,6 +394,58 @@ export default function SettingsPanel({
                   />
                 </>
               )}
+              {/* Fonts and the random seed change the whole page, so they live
+                  with the main handwriting settings. */}
+              <RangeControl
+                label="Смешивание шрифтов"
+                value={settings.fontRandomization}
+                min={0}
+                max={100}
+                suffix="%"
+                onChange={(value) => updateSetting("fontRandomization", value)}
+                hint="Вероятность замены шрифта слова. 0 — только выбранный шрифт."
+              />
+              {settings.fontRandomization > 0 && (
+                <div className="font-pool oh-font-pool">
+                  <span className="oh-note">Шрифты в смешивании · {settings.fontPool?.length || 0}</span>
+                  <div>
+                    {fonts.map((font) => (
+                      <label key={font.family}>
+                        <input
+                          type="checkbox"
+                          checked={settings.fontPool?.includes(font.family) || false}
+                          onChange={() => togglePoolFont(font.family)}
+                        />
+                        <span style={{ fontFamily: `'${font.family}'` }}>
+                          {font.name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <label className="field seed-field">
+                <span>Зерно случайности</span>
+                <span>
+                  <input
+                    type="number"
+                    value={settings.seed}
+                    onChange={(event) =>
+                      updateSetting("seed", Number(event.target.value))
+                    }
+                  />
+                  <button
+                    type="button"
+                    aria-label="Создать новое зерно случайности"
+                    title="Создать новое зерно случайности"
+                    onClick={() =>
+                      updateSetting("seed", Math.floor(Math.random() * 999999))
+                    }
+                  >
+                    ↻
+                  </button>
+                </span>
+              </label>
             </section>
               {settings.trueHandwriting && (
                 <section className="oh-group">
@@ -496,56 +548,6 @@ export default function SettingsPanel({
                   onChange={(value) => updateSetting("letterFrequency", value)}
                   hint="Чем меньше значение, тем реже меняется интервал."
                 />
-                <RangeControl
-                  label="Смешивание шрифтов"
-                  value={settings.fontRandomization}
-                  min={0}
-                  max={100}
-                  suffix="%"
-                  onChange={(value) => updateSetting("fontRandomization", value)}
-                  hint="Вероятность замены шрифта слова. 0 — только выбранный шрифт."
-                />
-                {settings.fontRandomization > 0 && (
-                  <div className="font-pool oh-font-pool">
-                    <span className="oh-note">Шрифты в смешивании · {settings.fontPool?.length || 0}</span>
-                    <div>
-                      {fonts.map((font) => (
-                        <label key={font.family}>
-                          <input
-                            type="checkbox"
-                            checked={settings.fontPool?.includes(font.family) || false}
-                            onChange={() => togglePoolFont(font.family)}
-                          />
-                          <span style={{ fontFamily: `'${font.family}'` }}>
-                            {font.name}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <label className="field seed-field">
-                  <span>Зерно случайности</span>
-                  <span>
-                    <input
-                      type="number"
-                      value={settings.seed}
-                      onChange={(event) =>
-                        updateSetting("seed", Number(event.target.value))
-                      }
-                    />
-                    <button
-                      type="button"
-                      aria-label="Создать новое зерно случайности"
-                      title="Создать новое зерно случайности"
-                      onClick={() =>
-                        updateSetting("seed", Math.floor(Math.random() * 999999))
-                      }
-                    >
-                      ↻
-                    </button>
-                  </span>
-                </label>
               </section>
               {settings.trueHandwriting && (
                 <section className="oh-group">

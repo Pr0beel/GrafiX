@@ -232,6 +232,31 @@ function enhanceDocumentTables(root, documentNode) {
   });
 }
 
+// Width of the space of a screen font in em. Handwriting fonts have spaces of
+// about 0.2 em, so a change computed for the 0.46 em plotter space made words
+// touch each other.
+const spaceWidths = new Map<string, number>();
+const FALLBACK_SPACE_EM = 0.25;
+function screenSpaceEm(family) {
+  const name = String(family || "");
+  if (!name || typeof document === "undefined") return FALLBACK_SPACE_EM;
+  const known = spaceWidths.get(name);
+  if (known) return known;
+  const font = `100px '${name.replace(/'/g, "")}'`;
+  try {
+    if (document.fonts && !document.fonts.check(font)) return FALLBACK_SPACE_EM;
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return FALLBACK_SPACE_EM;
+    context.font = font;
+    const width = context.measureText(" ").width / 100;
+    const value = Number.isFinite(width) && width > 0.05 && width < 1 ? width : FALLBACK_SPACE_EM;
+    spaceWidths.set(name, value);
+    return value;
+  } catch {
+    return FALLBACK_SPACE_EM;
+  }
+}
+
 export function renderMarkdown(markdown, settings, fontPool) {
   const protectedSvg = protectSvgBlocks(markdown);
   const source = renderAlignmentBlocks(
@@ -374,7 +399,7 @@ export function renderHandwrittenHtml(html, settings, fontPool) {
         whitespace.className = "hw-space";
         whitespace.dataset.plotterWhitespace = "true";
         whitespace.textContent = part;
-        whitespace.style.wordSpacing = `${(spaceFactor(settings, wordIndex - 1) - 1) * 0.46}em`;
+        whitespace.style.wordSpacing = `${(spaceFactor(settings, wordIndex - 1) - 1) * screenSpaceEm(settings.fontFamily)}em`;
         fragment.append(whitespace);
         return;
       }

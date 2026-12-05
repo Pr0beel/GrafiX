@@ -71,6 +71,13 @@ const GROUP_COMMANDS = new Set([
   "mathbb",
   "mathcal",
 ]);
+const TEXT_COMMANDS = new Set(["text", "textrm", "textit", "textbf"]);
+// Binary operators and relations get a little air on both sides, as in print:
+// "F(b) − F(a)" instead of letters glued to the sign.
+const SPACED_OPERATORS = new Set([
+  "=", "+", "−", "<", ">", "≤", "≥", "≠", "≈", "±", "∓", "×", "÷", "·",
+  "→", "⇒", "←", "∼", "∈", "∪",
+]);
 const IGNORED_COMMANDS = new Set([
   "left",
   "right",
@@ -87,6 +94,7 @@ function sequence(children = []) {
 
 function parser(source) {
   let index = 0;
+  let textDepth = 0;
   const peek = () => source[index];
   const take = () => source[index++];
   const command = () => {
@@ -115,7 +123,11 @@ function parser(source) {
   const atom = () => {
     if (index >= source.length) return sequence();
     if (peek() === "{") return argument();
-    if (peek() !== "\\") return { type: "text", value: take() };
+    if (peek() !== "\\") {
+      const value = take();
+      // In math a hyphen is a minus: wider than the handwriting font's dash.
+      return { type: "text", value: value === "-" && !textDepth ? "−" : value };
+    }
     const name = command();
     if (name === "left") {
       const left = delimiter();
@@ -147,6 +159,10 @@ function parser(source) {
         return { type: "text", value: "ℝ" };
       return body;
     }
+    if (TEXT_COMMANDS.has(name)) {
+      textDepth += 1;
+      try { return argument(); } finally { textDepth -= 1; }
+    }
     if (GROUP_COMMANDS.has(name)) return argument();
     if (IGNORED_COMMANDS.has(name)) return sequence();
     if ([",", ";", ":", "!", "quad", "qquad", " "].includes(name))
@@ -162,6 +178,8 @@ function parser(source) {
       if (stopAtRight && /^\\right(?![A-Za-z])/.test(source.slice(index))) break;
       if (/\s/.test(peek())) {
         index += 1;
+        // Math ignores spaces, but words inside \text{…} must stay apart.
+        if (textDepth && children.length) children.push({ type: "space", wide: 1 });
         continue;
       }
       if (peek() === "&") {
@@ -401,6 +419,13 @@ function constructedSymbol(char, size) {
         line([0.56, -0.62], [0.1, -0.12]),
       ],
     };
+  if (char === "−")
+    return {
+      width: size * 0.62,
+      ascent: size * 0.4,
+      descent: 0,
+      strokes: [line([0.08, -0.34], [0.54, -0.34])],
+    };
   if (char === "·")
     return {
       width: size * 0.3,
@@ -570,10 +595,20 @@ export async function layoutFormula(
       let ascent = 0;
       let descent = 0;
       const strokes = [];
-      for (const child of node.children) {
+      const isOperator = (child) => child?.type === "text" && SPACED_OPERATORS.has(child.value);
+      for (let position = 0; position < node.children.length; position += 1) {
+        const child = node.children[position];
+        const previous = node.children[position - 1];
+        // A sign after an operand is binary ("a − b"); at the start, after an
+        // opening bracket or another sign it is unary ("−1", "= −x") and stays tight.
+        const binary = isOperator(child) && previous && previous.type !== "linebreak" &&
+          previous.type !== "space" && !isOperator(previous) &&
+          !(previous.type === "text" && "([{,;⟨|".includes(previous.value));
+        const air = binary ? size * 0.12 : 0;
+        x += air;
         const box = await render(child, size);
         strokes.push(...shift(box.strokes, x, 0));
-        x += box.width;
+        x += box.width + air;
         ascent = Math.max(ascent, box.ascent);
         descent = Math.max(descent, box.descent);
       }

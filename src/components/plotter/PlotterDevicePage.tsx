@@ -56,6 +56,10 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
     finally { inFlight.current = false; setBusy(false); }
   };
   const set = (key: string, value: number | string) => workspace.updateConfig(key, value);
+  // GRBL clamps M3 S to $30 (max spindle speed): larger values all give the same PWM.
+  const spindleMax = Number(plotter.controllerSettings?.[30]);
+  const servoClamped = config.profile === "grbl" && config.penMode === "servo" && spindleMax > 0 &&
+    (config.penUp > spindleMax || config.penDown > spindleMax);
   return <main className="device-page" aria-label="Общие настройки плоттера">
     <div className="device-layout">
     <nav className="device-nav" aria-label="Разделы настроек плоттера">
@@ -81,16 +85,23 @@ export default function PlotterDevicePage({ workspace }: { workspace: any }) {
         {stepper ? <PenSetupPanel workspace={workspace} execute={execute} disabled={locked} />
           : config.penMode === "laser" ? <p className="device-hint">В режиме лазера проверка пера недоступна.</p> : <>
           <p className="device-hint">Сохраните положения сервопривода. Проверка перемещает перо в выбранное положение.</p>
-          <NumberSetting label="Перо поднято" description="Перемещение над бумагой" unit={stepper ? "мм" : undefined} value={stepper ? config.zUp : config.penUp}
-            min={stepper ? -50 : 0} max={stepper ? 50 : config.profile === "marlin" ? 180 : 32767}
-            disabled={locked} onChange={(v: number) => set(stepper ? "zUp" : "penUp", v)}
-            testLabel="Проверить ↑" testDisabled={!canMove || (stepper && (!workspace.penReferenceConfirmed || workspace.penSetupPosition === null))}
+          <NumberSetting label="Перо поднято" description="Перемещение над бумагой" value={config.penUp}
+            min={0} max={config.profile === "marlin" ? 180 : 32767}
+            disabled={locked} onChange={(v: number) => set("penUp", v)}
+            testLabel="Проверить ↑" testDisabled={!canMove}
             onTest={(v: number) => execute(() => workspace.pen(true, v))} />
-          <NumberSetting label="Перо опущено" description="Положение для письма" unit={stepper ? "мм" : undefined} value={stepper ? config.zDown : config.penDown}
-            min={stepper ? -50 : 0} max={stepper ? 50 : config.profile === "marlin" ? 180 : 32767}
-            disabled={locked} onChange={(v: number) => set(stepper ? "zDown" : "penDown", v)}
-            testLabel="Проверить ↓" testDisabled={!canMove || (stepper && (!workspace.penReferenceConfirmed || workspace.penSetupPosition === null))}
+          <NumberSetting label="Перо опущено" description="Положение для письма" value={config.penDown}
+            min={0} max={config.profile === "marlin" ? 180 : 32767}
+            disabled={locked} onChange={(v: number) => set("penDown", v)}
+            testLabel="Проверить ↓" testDisabled={!canMove}
             onTest={(v: number) => execute(() => workspace.pen(false, v))} />
+          {config.penUp === config.penDown && <p className="plotter-warning" role="alert">
+            Положения «поднято» и «опущено» совпадают: перо не будет подниматься между штрихами.
+          </p>}
+          {servoClamped && <p className="plotter-warning" role="alert">
+            GRBL ограничивает значение S параметром $30 = {spindleMax}. Всё, что больше, даёт одинаковый сигнал,
+            поэтому сервопривод не сдвинется. Задайте положения от 0 до {spindleMax}.
+          </p>}
         </>}
         <div className="device-subsection device-advanced"><h3>Механизм и точная настройка</h3>
           <label className="device-number"><span>Механизм подъёма</span>

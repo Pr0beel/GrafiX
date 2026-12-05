@@ -24,6 +24,7 @@ import {
   pageSettingsToMillimeters,
 } from "../plotter/job";
 import { PLOTTER_PAGE_BREAK } from "../plotter/richText";
+import { isPlacedBlock } from "../lib/manualLayout";
 import { runCalibrationAction } from "../plotter/calibrationRunner";
 import { mergeTrajectoryReports } from "../font-builder/letterForms";
 import {
@@ -68,6 +69,17 @@ export function mechanicsDefaults(profile) {
     penDownDelay: DEFAULT_PLOTTER_CONFIG.penDownDelay,
     letterSpacing: DEFAULT_PLOTTER_CONFIG.letterSpacing,
   };
+}
+
+/**
+ * The virtual plotter emulates GRBL with a stepper Z lift: the sheet lies below
+ * the starting pen height, so larger Z means deeper. A servo or laser profile
+ * would stream M3/M5 that the simulation ignores and leave the sheet blank.
+ */
+export function virtualPenMechanics(current) {
+  return current.penMode === "stepper"
+    ? { penMode: "stepper" }
+    : { penMode: "stepper", zUpDirection: -1 };
 }
 
 function pageForLogicalIndex(settings, metrics, index) {
@@ -151,6 +163,8 @@ function combineLogicalLayouts(logicalLayouts, settings, metrics) {
           parts.flatMap((part) => part.trajectoryReport || []),
         ),
         missing: [...new Set(parts.flatMap((part) => part.missing))],
+        frames: parts[0]?.frames,
+        rightFrames: parts[1]?.frames,
         clipped: parts.some((part) => part.clipped),
         startLineSafe: parts.every((part) => part.startLineSafe !== false),
         clippedItems: [
@@ -176,6 +190,9 @@ export function useIntegratedPlotter({
   customFont,
   pageTexts: incomingPageTexts,
   pageBlocks = [],
+  // While blocks are being arranged every page is laid out block by block, so
+  // the frames drawn over the sheet match the handwriting underneath.
+  blockMode = false,
   settings,
   metrics,
   activeSheetIndex,
@@ -362,7 +379,7 @@ export function useIntegratedPlotter({
         await new Promise((resolve) => window.setTimeout(resolve, 0));
       };
       // Manually placed pages already include their leading blank pages.
-      if (settings.writingStartEnabled && !pageBlocks.some(blocks => blocks.some(block => block.defaultLayout || block.layout?.dirty))) {
+      if (settings.writingStartEnabled && !blockMode && !pageBlocks.some(blocks => blocks.some(isPlacedBlock))) {
         for (let i = 0; i < settings.writingStartPage; i++) {
           const page = pageForLogicalIndex(settings, metrics, i);
           const { entry } = await cachedLayout(JSON.stringify(["blank", page]), async () => ({
@@ -378,10 +395,7 @@ export function useIntegratedPlotter({
       ) {
         if (cancelled) return;
         const blocks = pageBlocks[sourceIndex] || [];
-        const hasIntentionalPlacement = blocks.some(
-          (block) => block.defaultLayout || block.layout?.dirty,
-        );
-        if (hasIntentionalPlacement) {
+        if (blockMode || blocks.some(isPlacedBlock)) {
           const page = pageForLogicalIndex(
             settings,
             metrics,
@@ -463,6 +477,7 @@ export function useIntegratedPlotter({
     font,
     pageTexts,
     pageBlocks,
+    blockMode,
     metrics,
     settings.pageSize,
     settings.marginTop,
@@ -642,23 +657,37 @@ export function useIntegratedPlotter({
   );
   const changeProfile = useCallback(
     (profile) => {
-      if (calibrationActive) return;
+      if (calibrationActive || running || plotter.operationBusy || plotter.status === "connecting") return;
       setConfig((current) =>
         profile === "marlin"
           ? { ...current, profile, penMode: "servo", penUp: 50, penDown: 0 }
           : profile === "grbl"
-            ? {
-                ...current,
-                profile,
-                penMode: "servo",
-                penUp: 12000,
-                penDown: 18000,
-              }
-            : { ...current, profile },
+            ? current.connectionType === "virtual"
+              // The virtual machine models a stepper Z lift; servo PWM leaves no ink.
+              ? { ...current, ...virtualPenMechanics(current), profile }
+              : {
+                  ...current,
+                  profile,
+                  penMode: "servo",
+                  penUp: DEFAULT_PLOTTER_CONFIG.penUp,
+                  penDown: DEFAULT_PLOTTER_CONFIG.penDown,
+                }
+            : profile === "ebb"
+              ? { ...current, profile, penMode: "servo", penUp: DEFAULT_PLOTTER_CONFIG.penUp, penDown: DEFAULT_PLOTTER_CONFIG.penDown }
+              : { ...current, profile },
       );
       setOriginConfirmed(false);
     },
-    [calibrationActive, setConfig],
+    [calibrationActive, running, plotter.operationBusy, plotter.status, setConfig],
+  );
+  const changeTransport = useCallback(
+    (connectionType) => {
+      if (calibrationActive || running || plotter.operationBusy || plotter.status === "connecting") return;
+      setConfig((current) => connectionType === "virtual"
+        ? { ...current, connectionType, profile: "grbl", ...virtualPenMechanics(current) }
+        : { ...current, connectionType });
+    },
+    [calibrationActive, running, plotter.operationBusy, plotter.status, setConfig],
   );
   const applyDevicePreset = useCallback(
     (presetId) => {
@@ -995,6 +1024,7 @@ export function useIntegratedPlotter({
     updateConfig,
     boundedConfig,
     changeProfile,
+    changeTransport,
     applyDevicePreset,
     resetMechanics,
     fontStatus,

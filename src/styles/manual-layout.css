@@ -279,3 +279,26 @@
   max-height: none;
   margin: 0;
 }
+/* Over pen trajectories only the frames are drawn: the handwriting beneath
+   is the real layout, the HTML stays for selection and measurement only. */
+.manual-page-content.is-over-trajectory {
+  z-index: 2;
+}
+.manual-page-content.is-over-trajectory .manual-block-body {
+  visibility: hidden;
+}
+.manual-page-content.is-editing.is-over-trajectory .manual-block {
+  outline: 1px dashed rgb(37 99 235 / 0.5);
+  outline-offset: 0;
+  background: rgb(37 99 235 / 0.04);
+}
+.manual-page-content.is-editing.is-over-trajectory .manual-block:hover {
+  outline-style: solid;
+  outline-color: rgb(37 99 235 / 0.8);
+}
+.manual-page-content.is-editing.is-over-trajectory .manual-block.is-selected {
+  outline: 1.5px solid var(--green);
+}
+.manual-page-content.is-over-trajectory .manual-block:not(:hover, .is-selected) .manual-resize-handle {
+  opacity: 0;
+}

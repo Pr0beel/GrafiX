@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -38,6 +39,9 @@ internal sealed class MainForm : Form, IMessageFilter
     private bool _pageRecoveryInFlight;
     private string? _permittedNavigation;
     private ulong? _recoveryNavigationId;
+    private bool _updateInFlight;
+    private bool _automaticUpdateScheduled;
+    private WebAssets? _webAssets;
 
     private async Task ReplacePageAfterStoppingAsync(string? url = null)
     {
@@ -109,6 +113,11 @@ internal sealed class MainForm : Form, IMessageFilter
         menu.Items.Add(workspaceMenu);
         UpdateMenu();
         var helpMenu = new ToolStripMenuItem("Справка");
+        var checkUpdates = new ToolStripMenuItem("Проверить обновления…");
+        checkUpdates.Click += async (_, _) => await CheckForUpdatesAsync(userInitiated: true);
+        helpMenu.DropDownItems.Add(checkUpdates);
+        helpMenu.DropDownItems.Add(new ToolStripMenuItem($"Версия {UpdateService.CurrentVersionText}") { Enabled = false });
+        helpMenu.DropDownItems.Add(new ToolStripSeparator());
         var contact = new ToolStripMenuItem("Связаться с разработчиком");
         contact.Click += (_, _) => Process.Start(new ProcessStartInfo("https://renothingg.github.io/?contact") { UseShellExecute = true });
         helpMenu.DropDownItems.Add(contact); menu.Items.Add(helpMenu);
@@ -171,8 +180,18 @@ internal sealed class MainForm : Form, IMessageFilter
 
     private async Task InitializeWebViewAsync()
     {
-        var webRoot = Path.Combine(AppContext.BaseDirectory, "Web");
-        if (!File.Exists(Path.Combine(webRoot, "index.html")))
+        string? webRoot = null;
+        try
+        {
+            _webAssets = WebAssets.OpenEmbedded();
+            if (_webAssets is null) webRoot = WebAssets.FolderBesideProgram();
+        }
+        catch (Exception error)
+        {
+            ShowFatalError($"Не удалось прочитать интерфейс OpenHand.\n\n{error.Message}");
+            return;
+        }
+        if (_webAssets is null && webRoot is null)
         {
             ShowFatalError(
                 "Не найдены ресурсы OpenHand.\n\n" +
@@ -230,12 +249,20 @@ internal sealed class MainForm : Form, IMessageFilter
         }
     }
 
-    private void ConfigureWebView(CoreWebView2 core, string webRoot)
+    private void ConfigureWebView(CoreWebView2 core, string? webRoot)
     {
-        core.SetVirtualHostNameToFolderMapping(
-            ApplicationHost,
-            webRoot,
-            CoreWebView2HostResourceAccessKind.DenyCors);
+        if (_webAssets is not null)
+        {
+            core.AddWebResourceRequestedFilter($"https://{ApplicationHost}/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += ServeEmbeddedAsset;
+        }
+        else if (webRoot is not null)
+        {
+            core.SetVirtualHostNameToFolderMapping(
+                ApplicationHost,
+                webRoot,
+                CoreWebView2HostResourceAccessKind.DenyCors);
+        }
 
         core.Settings.IsScriptEnabled = true;
         core.Settings.AreDefaultScriptDialogsEnabled = true;
@@ -269,6 +296,43 @@ internal sealed class MainForm : Form, IMessageFilter
             }
             await ReplacePageAfterStoppingAsync();
         };
+    }
+
+    /// <summary>Answers every request to the application host from the interface inside the program.</summary>
+    private async void ServeEmbeddedAsset(object? sender, CoreWebView2WebResourceRequestedEventArgs eventArgs)
+    {
+        var assets = _webAssets;
+        if (assets is null || !Uri.TryCreate(eventArgs.Request.Uri, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Host, ApplicationHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var path = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
+        if (path.Length == 0) path = WebAssets.EntryFile;
+        var deferral = eventArgs.GetDeferral();
+        try
+        {
+            // Fonts are several megabytes; unpack them off the window's thread.
+            var data = await Task.Run(() => assets.Read(path));
+            var environment = _webView.CoreWebView2?.Environment;
+            if (environment is null) return;
+            eventArgs.Response = data is null
+                ? environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain; charset=utf-8")
+                : environment.CreateWebResourceResponse(
+                    new MemoryStream(data, writable: false),
+                    200,
+                    "OK",
+                    $"Content-Type: {WebAssets.ContentType(path)}\r\nCache-Control: no-cache");
+        }
+        catch (Exception error)
+        {
+            Debug.WriteLine($"Embedded asset {path} failed: {error.Message}");
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 
     private void HandleNavigationStarting(
@@ -357,6 +421,7 @@ internal sealed class MainForm : Form, IMessageFilter
                     {
                         _runtimeReady = true;
                         await DeliverPendingDocumentAsync();
+                        ScheduleAutomaticUpdateCheck();
                         return;
                     }
                 }
@@ -521,6 +586,201 @@ internal sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    private async void ScheduleAutomaticUpdateCheck()
+    {
+        if (_automaticUpdateScheduled || !UpdateService.AutomaticCheckDue()) return;
+        _automaticUpdateScheduled = true;
+        // Let the interface settle before any network request or prompt.
+        await Task.Delay(TimeSpan.FromSeconds(8));
+        if (!IsDisposed) await CheckForUpdatesAsync(userInitiated: false);
+    }
+
+    /// <summary>
+    /// Asks GitHub for the latest release. An automatic check stays silent unless
+    /// there is a version the person has not turned down yet.
+    /// </summary>
+    private async Task CheckForUpdatesAsync(bool userInitiated)
+    {
+        if (_updateInFlight || IsDisposed || _awaitingClose || _allowClose) return;
+        _updateInFlight = true;
+        try
+        {
+            ReleaseInfo? release;
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+                release = await UpdateService.FetchLatestAsync(timeout.Token);
+            UpdateService.MarkChecked();
+            var current = UpdateService.CurrentVersionText;
+            if (release is null || release.Version <= UpdateService.CurrentVersion)
+            {
+                if (userInitiated)
+                    MessageBox.Show(this, $"Установлена последняя версия OpenHand ({current}).",
+                        "Обновления", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (!userInitiated && UpdateService.WasDeclined(release.Version)) return;
+
+            var available = release.Version.ToString(3);
+            var asset = UpdateService.PickWindowsExecutable(release);
+            var replaceable = asset is not null && UpdateService.CanReplaceExecutable();
+            var notes = SummarizeReleaseNotes(release.Notes);
+            var question = replaceable
+                ? "Скачать и установить сейчас? OpenHand перезапустится, документ и настройки сохранятся."
+                : "Открыть страницу выпуска, чтобы скачать его вручную?";
+            var answer = MessageBox.Show(
+                this,
+                $"Доступна версия {available}. Сейчас установлена {current}.\n\n" +
+                (notes.Length > 0 ? notes + "\n\n" : "") + question,
+                "Доступно обновление OpenHand",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information);
+            if (answer != DialogResult.Yes)
+            {
+                UpdateService.MarkDeclined(release.Version);
+                return;
+            }
+            if (!replaceable || asset is null)
+            {
+                if (Uri.TryCreate(release.PageUrl, UriKind.Absolute, out var page)) OpenExternalUri(page);
+                return;
+            }
+            if (!ReadyToRestart()) return;
+
+            var downloaded = await DownloadWithProgressAsync(asset, available);
+            if (downloaded is null) return;
+            if (!ReadyToRestart())
+            {
+                try { File.Delete(downloaded); } catch { }
+                return;
+            }
+
+            UpdateService.InstallDownloaded(downloaded);
+            try
+            {
+                var restart = new ProcessStartInfo(UpdateService.CurrentExecutable) { UseShellExecute = false };
+                restart.ArgumentList.Add("--updated-from");
+                restart.ArgumentList.Add(Environment.ProcessId.ToString());
+                Process.Start(restart);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this,
+                    $"Обновление {available} установлено, но новую версию не удалось запустить: {error.Message}\n\nЗакройте OpenHand и откройте его снова.",
+                    "Обновление OpenHand", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            Close();
+        }
+        catch (Exception error) when (!userInitiated)
+        {
+            Debug.WriteLine($"Automatic update check failed: {error.Message}");
+        }
+        catch (Exception error)
+        {
+            var reason = error is OperationCanceledException ? "Сервер не ответил вовремя." : error.Message;
+            MessageBox.Show(this, $"Не удалось обновить OpenHand.\n\n{reason}",
+                "Обновления", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _updateInFlight = false;
+        }
+    }
+
+    /// <summary>A connected plotter must be released by the person, never by a restart.</summary>
+    private bool ReadyToRestart()
+    {
+        if (_nativeBridge?.NeedsShutdown != true) return true;
+        MessageBox.Show(this,
+            "Сначала остановите запись и отключите плоттер, затем снова выберите «Справка → Проверить обновления…».",
+            "Обновление OpenHand", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return false;
+    }
+
+    private static string SummarizeReleaseNotes(string notes)
+    {
+        var lines = notes.Replace("\r", "").Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .Take(8)
+            .ToList();
+        var text = string.Join("\n", lines);
+        return text.Length > 600 ? text[..600].TrimEnd() + "…" : text;
+    }
+
+    /// <summary>Returns the downloaded file, or null when the person cancelled.</summary>
+    private async Task<string?> DownloadWithProgressAsync(ReleaseAsset asset, string version)
+    {
+        using var cancel = new CancellationTokenSource();
+        using var dialog = new Form
+        {
+            Text = "Обновление OpenHand",
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(420, 132),
+            AutoScaleMode = AutoScaleMode.Dpi,
+            Font = Font
+        };
+        var label = new Label
+        {
+            Text = $"Загрузка версии {version}…",
+            AutoSize = false,
+            Location = new Point(16, 16),
+            Size = new Size(388, 22)
+        };
+        var bar = new ProgressBar
+        {
+            Location = new Point(16, 44),
+            Size = new Size(388, 18),
+            Minimum = 0,
+            Maximum = 1000,
+            Style = asset.Size > 0 ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee
+        };
+        var cancelButton = new Button
+        {
+            Text = "Отмена",
+            DialogResult = DialogResult.Cancel,
+            Location = new Point(316, 88),
+            Size = new Size(88, 28)
+        };
+        cancelButton.Click += (_, _) => cancel.Cancel();
+        dialog.FormClosing += (_, _) => cancel.Cancel();
+        dialog.Controls.AddRange(new Control[] { label, bar, cancelButton });
+        dialog.CancelButton = cancelButton;
+
+        var megabytes = asset.Size / 1048576d;
+        var progress = new Progress<double>(fraction =>
+        {
+            if (dialog.IsDisposed) return;
+            bar.Value = (int)Math.Round(fraction * 1000);
+            if (megabytes > 0)
+                label.Text = $"Загрузка версии {version}: {fraction * megabytes:0} из {megabytes:0} МБ";
+        });
+
+        var download = UpdateService.DownloadAsync(asset, progress, cancel.Token);
+        dialog.Shown += async (_, _) =>
+        {
+            try { await download; } catch { }
+            if (!dialog.IsDisposed && dialog.Visible) dialog.DialogResult = DialogResult.OK;
+        };
+        var result = dialog.ShowDialog(this);
+        string downloaded;
+        try
+        {
+            downloaded = await download;
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            return null;
+        }
+        if (result == DialogResult.OK) return downloaded;
+        // Cancelled in the same moment the download finished.
+        try { File.Delete(downloaded); } catch { }
+        return null;
+    }
+
     private void ShowLoadingError(string reason)
     {
         if (_loadingErrorShown)
@@ -546,6 +806,15 @@ internal sealed class MainForm : Form, IMessageFilter
         var path = Path.Combine(AppContext.BaseDirectory, "app-icon.png");
         if (!File.Exists(path))
         {
+            // A lone OpenHand.exe carries its icon inside.
+            try
+            {
+                if (Environment.ProcessPath is { } program)
+                    Icon = Icon.ExtractAssociatedIcon(program);
+            }
+            catch
+            {
+            }
             return;
         }
 
@@ -573,18 +842,8 @@ internal sealed class MainForm : Form, IMessageFilter
         {
             menu.BackColor = dark ? Color.FromArgb(27, 27, 27) : Color.FromArgb(247, 247, 248);
             menu.ForeColor = dark ? Color.FromArgb(252, 252, 252) : Color.FromArgb(13, 13, 13);
-            foreach (ToolStripMenuItem item in menu.Items)
-            {
-                item.BackColor = menu.BackColor;
-                item.ForeColor = menu.ForeColor;
-                item.DropDown.BackColor = menu.BackColor;
-                item.DropDown.ForeColor = menu.ForeColor;
-                foreach (ToolStripItem child in item.DropDownItems)
-                {
-                    child.BackColor = menu.BackColor;
-                    child.ForeColor = menu.ForeColor;
-                }
-            }
+            foreach (ToolStripItem item in menu.Items)
+                PaintMenuItem(item, menu.BackColor, menu.ForeColor);
         }
 
         var darkMode = dark ? 1 : 0;
@@ -631,6 +890,18 @@ internal sealed class MainForm : Form, IMessageFilter
         _webView.DefaultBackgroundColor = dark
             ? Color.FromArgb(17, 17, 17)
             : Color.White;
+    }
+
+    /// <summary>Colours an item and, at any depth, the submenus under it (such as «Оформление»).</summary>
+    private static void PaintMenuItem(ToolStripItem item, Color back, Color fore)
+    {
+        item.BackColor = back;
+        item.ForeColor = fore;
+        if (item is not ToolStripMenuItem { HasDropDownItems: true } parent) return;
+        parent.DropDown.BackColor = back;
+        parent.DropDown.ForeColor = fore;
+        foreach (ToolStripItem child in parent.DropDownItems)
+            PaintMenuItem(child, back, fore);
     }
 
     private static void OpenExternalUri(Uri uri)
@@ -699,6 +970,7 @@ internal sealed class MainForm : Form, IMessageFilter
             }
             _nativeBridge?.Dispose();
             _webView.Dispose();
+            _webAssets?.Dispose();
             Icon?.Dispose();
         }
         base.Dispose(disposing);
@@ -738,6 +1010,32 @@ internal sealed class MainForm : Form, IMessageFilter
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+
+        /// <summary>A plain check in the item's text colour, readable in both themes.</summary>
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            var bounds = e.ImageRectangle;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+                bounds = new Rectangle(4, Math.Max(0, (e.Item.Height - 16) / 2), 16, 16);
+            var side = Math.Min(bounds.Width, bounds.Height);
+            float x = bounds.X + (bounds.Width - side) / 2f, y = bounds.Y + (bounds.Height - side) / 2f;
+            var graphics = e.Graphics;
+            var smoothing = graphics.SmoothingMode;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var pen = new Pen(e.Item.Enabled ? e.Item.ForeColor : SystemColors.GrayText, Math.Max(1.6f, side / 9f))
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round
+            };
+            graphics.DrawLines(pen, new[]
+            {
+                new PointF(x + side * 0.2f, y + side * 0.52f),
+                new PointF(x + side * 0.4f, y + side * 0.72f),
+                new PointF(x + side * 0.8f, y + side * 0.3f)
+            });
+            graphics.SmoothingMode = smoothing;
+        }
     }
 
     private sealed record PendingDocument(

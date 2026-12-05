@@ -4,15 +4,18 @@ import {
   vectorizePhotoSheet,
   vectorizeSinglePhoto,
 } from "./photoVectorization";
+import { downloadBlob } from "../lib/files";
 
 const TEMPLATE_FILENAME = "openhand-handwriting-sheet.svg";
 const TEMPLATE_URL = `${import.meta.env.BASE_URL}templates/${TEMPLATE_FILENAME}`;
 
-function downloadTemplateFile() {
-  const anchor = document.createElement("a");
-  anchor.href = TEMPLATE_URL;
-  anchor.download = TEMPLATE_FILENAME;
-  anchor.click();
+// The macOS and Windows shells save files through their native bridge; a bare
+// <a download> there would navigate the web view to the SVG instead.
+async function downloadTemplateFile() {
+  const response = await fetch(TEMPLATE_URL);
+  if (!response.ok) throw new Error("Не удалось загрузить бланк.");
+  const blob = await response.blob();
+  await downloadBlob(blob.type ? blob : new Blob([blob], { type: "image/svg+xml" }), TEMPLATE_FILENAME);
 }
 
 export default function PhotoFontImporter({
@@ -155,7 +158,8 @@ export default function PhotoFontImporter({
               <button
                 type="button"
                 disabled={busy}
-                onClick={downloadTemplateFile}
+                onClick={() => void downloadTemplateFile().catch((reason) =>
+                  setStatus(reason instanceof Error ? reason.message : "Не удалось сохранить бланк."))}
               >
                 Скачать бланк
               </button>

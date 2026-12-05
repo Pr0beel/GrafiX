@@ -266,7 +266,7 @@ export default function PlotterWorkshop({
               }
             />
             <span className="oh-spacer" />
-            <button className="oh-button is-quiet" type="button" disabled={locked} onClick={() => input.current?.click()}>
+            <button className="oh-button is-quiet" type="button" disabled={locked} title="Открыть" onClick={() => input.current?.click()}>
               <Icon name="folder-open" />
               <span>Открыть</span>
             </button>

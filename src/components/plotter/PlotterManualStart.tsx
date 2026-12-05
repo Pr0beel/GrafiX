@@ -21,6 +21,9 @@ export default function PlotterManualStart({ workspace, workshop = false }: { wo
     setMode(next);
   };
   const needsPenReference = ["stepper", "estepper"].includes(workspace.config.penMode);
+  // A workshop drawing has its own sheet: the document's notebook spread does not apply.
+  const spreadChoice = !workshop && workspace.notebookSpread;
+  const rightPage = spreadChoice && workspace.spreadSide === "right";
   return <div className="plotter-manual-start">
     {textAvailable && <fieldset className="placement-mode" disabled={locked}>
       <legend>Что находится под пером?</legend>
@@ -33,7 +36,7 @@ export default function PlotterManualStart({ workspace, workshop = false }: { wo
         <span><strong>Левый верхний угол бумаги</strong><small>Разместить текст с полями документа</small></span>
       </label>
     </fieldset>}
-    {workspace.notebookSpread && <fieldset className="placement-mode" disabled={locked}>
+    {spreadChoice && <fieldset className="placement-mode" disabled={locked}>
       <legend>Что пишем на развороте?</legend>
       {([["both", "Обе страницы", "Разворот целиком, если он помещается в рабочую область"],
         ["left", "Левую страницу", "Перо над левым верхним углом левой страницы"],
@@ -44,8 +47,8 @@ export default function PlotterManualStart({ workspace, workshop = false }: { wo
           <span><strong>{title}</strong><small>{hint}</small></span>
         </label>)}
     </fieldset>}
-    <p>Поставьте поднятое перо {selected === "text" ? "в точку первого штриха" : workspace.spreadSide === "right" ? "над верхним углом правой страницы у корешка" : "над левым верхним углом бумаги"} и запомните положение.
-      {" Кнопка не двигает механизм и не меняет высоту пера. Затем нажмите «Начать запись»."}</p>
+    <p>Поставьте поднятое перо {selected === "text" ? "в точку первого штриха" : rightPage ? "над верхним углом правой страницы у корешка" : "над левым верхним углом бумаги"} и запомните положение.
+      {` Кнопка не двигает механизм и не меняет высоту пера. Затем нажмите «${workshop ? "Начать рисунок" : "Начать запись"}».`}</p>
     <button className="oh-button" type="button"
       disabled={!canSet || locked || (selected === "text" && textUnavailable)}
       title={!canSet ? workspace.placementReadiness.blockers[0] : selected === "text" && workspace.config.customStartGcode?.trim()

@@ -55,7 +55,7 @@ export default function MenuButton({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={iconOnly ? label : undefined}
-        title={iconOnly ? label : undefined}
+        title={label}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
       >

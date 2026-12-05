@@ -16,6 +16,9 @@ export function PlotterSessionProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (event.key !== "Escape" || event.repeat) return;
+      // Without a plotter Esc only closes menus and dialogs. A STOP here would
+      // lock the controls and discard the saved recovery point for nothing.
+      if (!plotter.hasLink()) return;
       event.preventDefault();
       stop();
     };
@@ -25,7 +28,7 @@ export function PlotterSessionProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("openhand:native-stop", stop);
     };
-  }, [plotter.stop]);
+  }, [plotter.stop, plotter.hasLink]);
   return <SessionContext.Provider value={plotter}>
     {children}
     <PaperChangeDialog workspace={{ plotter, stop: () => plotter.stop().catch(() => {}) }} />
