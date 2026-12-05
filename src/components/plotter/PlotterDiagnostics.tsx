@@ -26,7 +26,7 @@ export default function PlotterDiagnostics({ workspace }: { workspace: any }) {
         controllerState: workspace.plotter.machineStatus,
         log: workspace.plotter.logs,
       };
-      await downloadFile(`openhand-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.json`, JSON.stringify(report, null, 2), "application/json");
+      await downloadFile(`grafix-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.json`, JSON.stringify(report, null, 2), "application/json");
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   };
   return <section className="device-card device-diagnostics" id="device-diagnostics" aria-labelledby="device-diagnostics-title">
@@ -36,7 +36,7 @@ export default function PlotterDiagnostics({ workspace }: { workspace: any }) {
       {build.builtAt && <time dateTime={build.builtAt}>{new Date(build.builtAt).toLocaleString("ru-RU")}</time>}
       <span>{native ? `${native} · USB-мост ${bridgeVersion || "старой версии"}` : "Браузерная версия"}</span>
     </div>
-    {native && bridgeVersion < 8 && <p className="plotter-warning">Открыта старая нативная оболочка. Для управления устройством запустите новую сборку OpenHand.</p>}
+    {native && bridgeVersion < 8 && <p className="plotter-warning">Открыта старая нативная оболочка. Для управления устройством запустите новую сборку GrafiX.</p>}
     <button className="button" type="button" onClick={() => void exportReport()}>Сохранить диагностику</button>
     <p className="device-hint">Локальный файл с параметрами устройства и последними ответами контроллера. Текст документа не включается.</p>
     {error && <p role="alert" className="plotter-error">{error}</p>}

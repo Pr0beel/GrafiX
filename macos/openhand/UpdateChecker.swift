@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 import Foundation
 
-/// Checks GitHub Releases for a newer OpenHand and, when the release carries a
+/// Checks GitHub Releases for a newer GrafiX and, when the release carries a
 /// macOS zip, replaces this app bundle after it quits and opens the new one.
 @MainActor
 final class UpdateChecker: NSObject {
@@ -53,7 +53,7 @@ final class UpdateChecker: NSObject {
                 let current = Self.parseVersion(Self.currentVersionText) ?? [0, 0, 0]
                 guard let release, current.lexicographicallyPrecedes(release.version) else {
                     if userInitiated {
-                        showMessage("Установлена последняя версия OpenHand (\(Self.currentVersionText)).")
+                        showMessage("Установлена последняя версия GrafiX (\(Self.currentVersionText)).")
                     }
                     return
                 }
@@ -80,7 +80,7 @@ final class UpdateChecker: NSObject {
         let notes = Self.summarize(release.notes)
         if !notes.isEmpty { text += "\n\n" + notes }
         if asset != nil && !replaceable {
-            text += "\n\nПереместите OpenHand в папку «Программы», чтобы обновляться из приложения."
+            text += "\n\nПереместите GrafiX в папку «Программы», чтобы обновляться из приложения."
         }
         alert.informativeText = text
         alert.addButton(withTitle: replaceable ? "Установить и перезапустить" : "Открыть страницу выпуска")
@@ -114,7 +114,7 @@ final class UpdateChecker: NSObject {
         let task = Task { () throws -> URL in
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             var request = URLRequest(url: source)
-            request.setValue("OpenHand-Updater", forHTTPHeaderField: "User-Agent")
+            request.setValue("GrafiX-Updater", forHTTPHeaderField: "User-Agent")
             let (downloaded, response) = try await URLSession.shared.download(for: request)
             let archive = work.appendingPathComponent("update.zip")
             try FileManager.default.moveItem(at: downloaded, to: archive)
@@ -142,7 +142,7 @@ final class UpdateChecker: NSObject {
         } catch {
             try? FileManager.default.removeItem(at: work)
             if task.isCancelled { return }
-            showMessage("Не удалось обновить OpenHand.", details: error.localizedDescription, style: .warning)
+            showMessage("Не удалось обновить GrafiX.", details: error.localizedDescription, style: .warning)
         }
     }
 
@@ -181,7 +181,7 @@ final class UpdateChecker: NSObject {
             styleMask: [.titled],
             backing: .buffered,
             defer: false)
-        panel.title = "Обновление OpenHand"
+        panel.title = "Обновление GrafiX"
         panel.isReleasedWhenClosed = false
         let label = NSTextField(labelWithString: "Загрузка версии \(version)…")
         let bar = NSProgressIndicator()
@@ -262,7 +262,7 @@ final class UpdateChecker: NSObject {
         request.timeoutInterval = 20
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         // GitHub requires a User-Agent; it names the program only.
-        request.setValue("OpenHand-Updater", forHTTPHeaderField: "User-Agent")
+        request.setValue("GrafiX-Updater", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse {
             if http.statusCode == 404 { return nil }
@@ -303,7 +303,7 @@ final class UpdateChecker: NSObject {
         NSError(domain: "OpenHandUpdate", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
 
-    /// Verifies the archive, unpacks it and returns the OpenHand.app inside.
+    /// Verifies the archive, unpacks it and returns the GrafiX.app inside.
     private nonisolated static func unpack(
         archive: URL,
         into work: URL,
@@ -332,7 +332,7 @@ final class UpdateChecker: NSObject {
         let contents = try FileManager.default.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
         guard let app = contents.first(where: { $0.pathExtension == "app" }),
               Bundle(url: app)?.bundleIdentifier == bundleIdentifier else {
-            throw failure("В архиве обновления нет OpenHand.app.")
+            throw failure("В архиве обновления нет GrafiX.app.")
         }
         return app
     }

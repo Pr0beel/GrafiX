@@ -33,7 +33,7 @@ function decodePayload(
   if (typeof payload.content === "string") {
     validateGCodeFileSize(new Blob([payload.content]).size);
     return {
-      name: payload.name || "openhand.gcode",
+      name: payload.name || "grafix.gcode",
       text: normalizeGCodeSource(payload.content),
     };
   }
@@ -44,7 +44,7 @@ function decodePayload(
   catch { throw new Error("Не удалось прочитать переданный файл: данные повреждены. Откройте исходный G-code заново."); }
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
   return {
-    name: payload.name || "openhand.gcode",
+    name: payload.name || "grafix.gcode",
     text: normalizeGCodeSource(new TextDecoder().decode(bytes)),
   };
 }

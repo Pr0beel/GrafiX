@@ -7,7 +7,7 @@ final class TcpConnection: @unchecked Sendable {
     typealias Completion = @MainActor @Sendable (Result<Void, Error>) -> Void
     typealias CloseCompletion = @MainActor @Sendable () -> Void
 
-    private let queue = DispatchQueue(label: "com.renothingg.openhand.tcp", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "io.github.pr0beel.grafix.tcp", qos: .userInitiated)
     private var connection: NWConnection?
     private var openCompletion: Completion?
     private var manuallyClosing = false
@@ -161,7 +161,7 @@ final class TcpConnection: @unchecked Sendable {
 
     private func error(_ message: String) -> NSError {
         NSError(
-            domain: "OpenHand.TCP",
+            domain: "GrafiX.TCP",
             code: 1,
             userInfo: [NSLocalizedDescriptionKey: message]
         )

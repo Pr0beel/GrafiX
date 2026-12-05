@@ -75,7 +75,7 @@ internal sealed class SerialConnection : IDisposable
         {
             lock (_sync) { if (epoch == _connectionEpoch) _openingId = null; }
             port.Dispose();
-            throw new IOException($"Порт {options.Path} занят другой программой или доступ запрещён. Отключите порт в другой копии OpenHand, UGS или другом приложении и повторите попытку.", error);
+            throw new IOException($"Порт {options.Path} занят другой программой или доступ запрещён. Отключите порт в другой копии GrafiX, UGS или другом приложении и повторите попытку.", error);
         }
         catch (Exception error) when (error is IOException or ArgumentException)
         {

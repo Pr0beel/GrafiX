@@ -56,8 +56,8 @@ if (process.platform === 'win32') {
       OPENHAND_SKIP_WEB_BUILD: '1',
     },
   })
-  console.log('\nAll available targets are ready: website and OpenHand.app.')
+  console.log('\nAll available targets are ready: website and GrafiX.app.')
 } else {
-  console.log('\n[3/3] Native packaging skipped: this platform has no OpenHand packager.')
+  console.log('\n[3/3] Native packaging skipped: this platform has no GrafiX packager.')
   console.log('\nWebsite and macOS web bundle are ready.')
 }

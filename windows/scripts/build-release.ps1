@@ -10,10 +10,10 @@ $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 $windowsDirectory = Split-Path -Parent $scriptDirectory
 $projectDirectory = Split-Path -Parent $windowsDirectory
 $buildDirectory = Join-Path $windowsDirectory 'build'
-$publishDirectory = Join-Path $buildDirectory "OpenHand-$Runtime"
-$archivePath = Join-Path $buildDirectory "OpenHand-$Runtime.zip"
+$publishDirectory = Join-Path $buildDirectory "GrafiX-$Runtime"
+$archivePath = Join-Path $buildDirectory "GrafiX-$Runtime.zip"
 # The asset name the in-app updater looks for on the GitHub release.
-$releaseExecutableName = if ($Runtime -eq 'win-arm64') { 'OpenHand-arm64.exe' } else { 'OpenHand.exe' }
+$releaseExecutableName = if ($Runtime -eq 'win-arm64') { 'GrafiX-arm64.exe' } else { 'GrafiX.exe' }
 $releaseExecutable = Join-Path $buildDirectory $releaseExecutableName
 
 # One version for every build: package.json. The release tag must be v<version>.
@@ -34,7 +34,7 @@ try {
     if (Test-Path -LiteralPath $publishDirectory) {
         Remove-Item -LiteralPath $publishDirectory -Recurse -Force
     }
-    & dotnet publish (Join-Path $windowsDirectory 'OpenHand.csproj') `
+    & dotnet publish (Join-Path $windowsDirectory 'GrafiX.csproj') `
         --configuration Release `
         --runtime $Runtime `
         --self-contained true `
@@ -44,8 +44,8 @@ try {
         throw "Windows build failed with exit code $LASTEXITCODE."
     }
 
-    # OpenHand.exe carries the interface inside and runs without the other files.
-    Copy-Item -LiteralPath (Join-Path $publishDirectory 'OpenHand.exe') -Destination $releaseExecutable -Force
+    # GrafiX.exe carries the interface inside and runs without the other files.
+    Copy-Item -LiteralPath (Join-Path $publishDirectory 'GrafiX.exe') -Destination $releaseExecutable -Force
 
     if (Test-Path -LiteralPath $archivePath) {
         Remove-Item -LiteralPath $archivePath -Force
@@ -62,7 +62,7 @@ try {
         Where-Object { Test-Path -LiteralPath $_ } |
         Select-Object -First 1
     if ($innoSetup) {
-        & $innoSetup "/DAppVersion=$version" (Join-Path $windowsDirectory 'installer\OpenHand.iss')
+        & $innoSetup "/DAppVersion=$version" (Join-Path $windowsDirectory 'installer\GrafiX.iss')
         if ($LASTEXITCODE -ne 0) {
             throw "Installer build failed with exit code $LASTEXITCODE."
         }

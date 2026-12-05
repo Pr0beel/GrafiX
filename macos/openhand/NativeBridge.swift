@@ -32,7 +32,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
 
     func prepareForPageChange(completion: @escaping SerialConnection.Completion) {
         guard !closingRequested else {
-            completion(.failure(NSError(domain: "OpenHand", code: 4, userInfo: [NSLocalizedDescriptionKey: "Приложение закрывается."])))
+            completion(.failure(NSError(domain: "GrafiX", code: 4, userInfo: [NSLocalizedDescriptionKey: "Приложение закрывается."])))
             return
         }
         pageTransitionPending = true
@@ -158,7 +158,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         case "ebb": data = Data("R\r\n".utf8)
         default:
             lastStopFailure = "Неизвестный протокол остановки."
-            completion(.failure(NSError(domain: "OpenHand", code: 1, userInfo: [NSLocalizedDescriptionKey: lastStopFailure!]))); return
+            completion(.failure(NSError(domain: "GrafiX", code: 1, userInfo: [NSLocalizedDescriptionKey: lastStopFailure!]))); return
         }
         emergencyStopped = true
         emergencyInFlight = true
@@ -196,7 +196,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
                 }
             }
         } else {
-            finish(.failure(NSError(domain: "OpenHand", code: 2, userInfo: [NSLocalizedDescriptionKey: "USB-порт ещё не выбран. Не удалось передать СТОП."])))
+            finish(.failure(NSError(domain: "GrafiX", code: 2, userInfo: [NSLocalizedDescriptionKey: "USB-порт ещё не выбран. Не удалось передать СТОП."])))
         }
     }
 
@@ -224,7 +224,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         }
         let timer = DispatchWorkItem { [self] in
             guard closeInFlight && closeGeneration == generation else { return }
-            finish(.failure(NSError(domain: "OpenHand", code: 3, userInfo: [NSLocalizedDescriptionKey:
+            finish(.failure(NSError(domain: "GrafiX", code: 3, userInfo: [NSLocalizedDescriptionKey:
                 "Остановка перед закрытием не подтверждена за 4 секунды. Если механизм движется, отключите питание и USB."])))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: timer)
@@ -286,7 +286,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
                 } catch { resolve(id, result: ["granted": false]) }
             }
         case "notify":
-            let title = String((payload["title"] as? String ?? "OpenHand").prefix(160))
+            let title = String((payload["title"] as? String ?? "GrafiX").prefix(160))
             let body = String((payload["body"] as? String ?? "").prefix(500))
             NSApp.requestUserAttention(.informationalRequest)
             let content = UNMutableNotificationContent()
@@ -485,7 +485,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = "Выберите последовательный порт"
-        alert.informativeText = "OpenHand подключится к устройству напрямую через macOS."
+        alert.informativeText = "GrafiX подключится к устройству напрямую через macOS."
         alert.addButton(withTitle: "Подключить")
         alert.addButton(withTitle: "Отмена")
 
@@ -514,7 +514,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
 
         let id = requestID
 
-        let proposedName = sanitizedFilename(payload["name"] as? String ?? "openhand-file")
+        let proposedName = sanitizedFilename(payload["name"] as? String ?? "grafix-file")
         let panel = NSSavePanel()
         panel.nameFieldStringValue = proposedName
         panel.canCreateDirectories = true
@@ -592,7 +592,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
     private func showError(_ message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "OpenHand"
+        alert.messageText = "GrafiX"
         alert.informativeText = message
         alert.runModal()
     }

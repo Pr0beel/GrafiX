@@ -21,7 +21,7 @@ internal sealed class PortPickerDialog : Form
         {
             AutoSize = true,
             Location = new Point(16, 18),
-            Text = "OpenHand подключится к устройству напрямую через Windows."
+            Text = "GrafiX подключится к устройству напрямую через Windows."
         };
 
         _ports.DropDownStyle = ComboBoxStyle.DropDownList;

@@ -55,13 +55,13 @@ mkdir -p "$OUTPUT_DIR"
   MARKETING_VERSION="$VERSION" \
   build
 
-/usr/bin/codesign --force --deep --sign - "$OUTPUT_DIR/OpenHand.app"
-/usr/bin/codesign --verify --deep --strict "$OUTPUT_DIR/OpenHand.app"
+/usr/bin/codesign --force --deep --sign - "$OUTPUT_DIR/GrafiX.app"
+/usr/bin/codesign --verify --deep --strict "$OUTPUT_DIR/GrafiX.app"
 
 # The in-app updater downloads this archive from the GitHub release.
-ARCHIVE="$OUTPUT_DIR/OpenHand-macos.zip"
+ARCHIVE="$OUTPUT_DIR/GrafiX-macos.zip"
 rm -f "$ARCHIVE"
-/usr/bin/ditto -c -k --keepParent "$OUTPUT_DIR/OpenHand.app" "$ARCHIVE"
+/usr/bin/ditto -c -k --keepParent "$OUTPUT_DIR/GrafiX.app" "$ARCHIVE"
 
-echo "Готово: $OUTPUT_DIR/OpenHand.app (версия $VERSION, тег релиза v$VERSION)"
+echo "Готово: $OUTPUT_DIR/GrafiX.app (версия $VERSION, тег релиза v$VERSION)"
 echo "Загрузите $ARCHIVE в релиз GitHub, чтобы приложение нашло обновление."

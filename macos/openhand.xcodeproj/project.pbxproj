@@ -12,7 +12,7 @@
 
 /* Begin PBXFileReference section */
 		4F50454E48414E4400000001 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
-		E9EB6D56301353EF004F129B /* OpenHand.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenHand.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E9EB6D56301353EF004F129B /* GrafiX.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GrafiX.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -44,7 +44,7 @@
 		E9EB6D57301353EF004F129B /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E9EB6D56301353EF004F129B /* OpenHand.app */,
+				E9EB6D56301353EF004F129B /* GrafiX.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -66,8 +66,8 @@
 				E9EB6D58301353EF004F129B /* openhand */,
 			);
 			name = openhand;
-			productName = OpenHand;
-			productReference = E9EB6D56301353EF004F129B /* OpenHand.app */;
+			productName = GrafiX;
+			productReference = E9EB6D56301353EF004F129B /* GrafiX.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -257,17 +257,17 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = openhand/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenHand;
-				INFOPLIST_KEY_CFBundleName = OpenHand;
+				INFOPLIST_KEY_CFBundleDisplayName = GrafiX;
+				INFOPLIST_KEY_CFBundleName = GrafiX;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.renothingg.openhand;
-				PRODUCT_NAME = OpenHand;
+				MARKETING_VERSION = 0.7.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.pr0beel.grafix;
+				PRODUCT_NAME = GrafiX;
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -293,17 +293,17 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = openhand/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenHand;
-				INFOPLIST_KEY_CFBundleName = OpenHand;
+				INFOPLIST_KEY_CFBundleDisplayName = GrafiX;
+				INFOPLIST_KEY_CFBundleName = GrafiX;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.6.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.renothingg.openhand;
-				PRODUCT_NAME = OpenHand;
+				MARKETING_VERSION = 0.7.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.pr0beel.grafix;
+				PRODUCT_NAME = GrafiX;
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

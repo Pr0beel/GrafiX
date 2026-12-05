@@ -70,7 +70,7 @@ final class SerialConnection: @unchecked Sendable {
     typealias Completion = @MainActor @Sendable (Result<Void, Error>) -> Void
     typealias CloseCompletion = @MainActor @Sendable () -> Void
 
-    private let queue = DispatchQueue(label: "com.renothingg.openhand.serial", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "io.github.pr0beel.grafix.serial", qos: .userInitiated)
     private var descriptor: Int32 = -1
     private var portLease: SerialPortLease?
     private var readSource: DispatchSourceRead?

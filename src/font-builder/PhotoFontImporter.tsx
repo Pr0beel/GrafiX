@@ -6,7 +6,7 @@ import {
 } from "./photoVectorization";
 import { downloadBlob } from "../lib/files";
 
-const TEMPLATE_FILENAME = "openhand-handwriting-sheet.svg";
+const TEMPLATE_FILENAME = "grafix-handwriting-sheet.svg";
 const TEMPLATE_URL = `${import.meta.env.BASE_URL}templates/${TEMPLATE_FILENAME}`;
 
 // The macOS and Windows shells save files through their native bridge; a bare

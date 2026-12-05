@@ -30,7 +30,7 @@ struct openhandApp: App {
     @NSApplicationDelegateAdaptor(OpenHandLifecycle.self) private var lifecycle
     @StateObject private var state = OpenHandAppState()
     var body: some Scene {
-        WindowGroup("OpenHand", id: "main") {
+        WindowGroup("GrafiX", id: "main") {
             ContentView(documentRequest: state.documentRequest)
                 .onOpenURL { state.documentRequest = OpenDocumentRequest(url: $0) }
                 .onReceive(NotificationCenter.default.publisher(for: Notification.Name("OpenHandMenuState"))) {
@@ -43,7 +43,7 @@ struct openhandApp: App {
                 Button("Проверить обновления…") { UpdateChecker.shared.check(userInitiated: true) }
             }
             CommandGroup(replacing: .help) {
-                Link("Связаться с разработчиком", destination: URL(string: "https://renothingg.github.io/?contact")!)
+                Link("Связаться с разработчиком", destination: URL(string: "https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/issues")!)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Открыть G-code…") { state.command("open") }

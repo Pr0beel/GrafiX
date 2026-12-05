@@ -455,7 +455,7 @@ export function parsePlotterProfile(value) {
     document?.format !== "openhand-plotter-profile" ||
     document?.version !== PLOTTER_PROFILES_VERSION
   ) {
-    throw new Error("Это не профиль плоттера OpenHand версии 1.");
+    throw new Error("Это не профиль плоттера GrafiX версии 1.");
   }
   const profile = normalizePlotterProfile(document.profile);
   // A file transfers parameters, not evidence of a physical check on this machine.
@@ -470,5 +470,5 @@ export function safeProfileFilename(name) {
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
     .slice(0, 60);
-  return `${safe || "plotter"}.openhand-plotter.json`;
+  return `${safe || "plotter"}.grafix-plotter.json`;
 }

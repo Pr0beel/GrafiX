@@ -424,7 +424,7 @@ struct OpenHandWebView: NSViewRepresentable {
                 if case let .failure(error) = result {
                     // The restored page inherits the native STOP latch and error.
                     // Keep the UI available for another STOP even if delivery failed.
-                    NSLog("OpenHand stop before page recovery failed: %@", error.localizedDescription)
+                    NSLog("GrafiX stop before page recovery failed: %@", error.localizedDescription)
                 }
                 self.permittedNavigationURL = nextRequest.url
                 self.recoveryNavigation = webView.load(nextRequest)
@@ -432,7 +432,7 @@ struct OpenHandWebView: NSViewRepresentable {
                     self.pageRecoveryInFlight = false
                     self.permittedNavigationURL = nil
                     self.bridge.finishPageChange()
-                    self.showLoadingError("Не удалось начать восстановление интерфейса. Перезапустите OpenHand.")
+                    self.showLoadingError("Не удалось начать восстановление интерфейса. Перезапустите GrafiX.")
                 }
             }
         }
@@ -605,7 +605,7 @@ struct OpenHandWebView: NSViewRepresentable {
         ) {
             let alert = NSAlert()
             
-            alert.messageText = "OpenHand"
+            alert.messageText = "GrafiX"
             alert.informativeText = message
             alert.addButton(withTitle: "OK")
             alert.runModal()
@@ -619,7 +619,7 @@ struct OpenHandWebView: NSViewRepresentable {
             completionHandler: @escaping (Bool) -> Void
         ) {
             let alert = NSAlert()
-            alert.messageText = "OpenHand"
+            alert.messageText = "GrafiX"
             alert.informativeText = message
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Отмена")
@@ -652,7 +652,7 @@ struct OpenHandWebView: NSViewRepresentable {
                 permittedNavigationURL = nil
                 recoveryNavigation = nil
                 bridge.finishPageChange()
-                showLoadingError("Интерфейс снова завершился во время восстановления. Перезапустите OpenHand.")
+                showLoadingError("Интерфейс снова завершился во время восстановления. Перезапустите GrafiX.")
                 return
             }
             replacePage()
@@ -664,7 +664,7 @@ struct OpenHandWebView: NSViewRepresentable {
             permittedNavigationURL = nil
             recoveryNavigation = nil
             bridge.finishPageChange()
-            NSLog("OpenHand document finished loading")
+            NSLog("GrafiX document finished loading")
             verifyRuntime(in: webView, attemptsRemaining: 20)
         }
 
@@ -691,7 +691,7 @@ struct OpenHandWebView: NSViewRepresentable {
                 let rootReady = (state?["rootChildren"] as? NSNumber)?.intValue ?? 0 > 0
                 let serialReady = (state?["serialReady"] as? NSNumber)?.boolValue == true
                 if rootReady, serialReady {
-                    NSLog("OpenHand runtime ready")
+                    NSLog("GrafiX runtime ready")
                     self?.deliverPendingDocument()
                     return
                 }
@@ -700,7 +700,7 @@ struct OpenHandWebView: NSViewRepresentable {
                         self?.verifyRuntime(in: webView, attemptsRemaining: attemptsRemaining - 1)
                     }
                 } else {
-                    NSLog("OpenHand health state: %@", String(describing: result))
+                    NSLog("GrafiX health state: %@", String(describing: result))
                     self?.showLoadingError("React-интерфейс или нативный Serial API не инициализировались.")
                 }
             }
@@ -737,16 +737,16 @@ struct OpenHandWebView: NSViewRepresentable {
         private func showMissingResources() {
             let alert = NSAlert()
             alert.alertStyle = .critical
-            alert.messageText = "Не найдены ресурсы OpenHand"
+            alert.messageText = "Не найдены ресурсы GrafiX"
             alert.informativeText = "Запустите «npm run macos:sync» в корне проекта и пересоберите приложение."
             alert.runModal()
         }
 
         private func showLoadingError(_ reason: String) {
-            NSLog("OpenHand loading error: %@", reason)
+            NSLog("GrafiX loading error: %@", reason)
             let alert = NSAlert()
             alert.alertStyle = .critical
-            alert.messageText = "Не удалось загрузить OpenHand"
+            alert.messageText = "Не удалось загрузить GrafiX"
             alert.informativeText = reason
             alert.runModal()
         }

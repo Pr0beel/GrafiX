@@ -171,5 +171,5 @@ export function safeFontFilename(value) {
     .trim()
     .replace(/[^\p{L}\p{N}_-]+/gu, "-")
     .replace(/^-+|-+$/g, "");
-  return `${normalized || "my-openhand-font"}.gfont`;
+  return `${normalized || "my-grafix-font"}.gfont`;
 }

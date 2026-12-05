@@ -244,7 +244,7 @@ export default function PlotterWorkshop({
       ),
     );
   const exportGcode = () =>
-    void downloadFile("openhand-workshop.gcode", serializePlotterGcode(job.commands, config), "text/plain");
+    void downloadFile("grafix-workshop.gcode", serializePlotterGcode(job.commands, config), "text/plain");
   const progressPercent = plotter.progress.total
     ? Math.round((plotter.progress.current / plotter.progress.total) * 100)
     : 0;

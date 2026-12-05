@@ -16,7 +16,7 @@ export default function PaperChangeDialog({ workspace }: { workspace: any }) {
     dialog.current?.showModal();
     heading.current?.focus();
     const oldTitle = document.title;
-    document.title = "Смените лист — OpenHand";
+    document.title = "Смените лист — GrafiX";
     return () => {
       dialog.current?.close();
       document.title = oldTitle;

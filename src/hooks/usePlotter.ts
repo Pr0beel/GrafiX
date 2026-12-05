@@ -509,7 +509,7 @@ export function usePlotter() {
       if (writerRef.current || operationRef.current || connectingRef.current)
         throw new Error("Сначала закройте текущее соединение.");
       if (typeof window !== "undefined" && window.__openhandNativePlatform && (window.__openhandBridgeVersion ?? 0) < 8)
-        throw new Error("Открыта старая версия OpenHand. Полностью закройте приложение и запустите новую сборку.");
+        throw new Error("Открыта старая версия GrafiX. Полностью закройте приложение и запустите новую сборку.");
       const options =
         typeof incomingOptions === "object" && incomingOptions
           ? incomingOptions
@@ -540,7 +540,7 @@ export function usePlotter() {
       if (connectionType === "network") {
         if (!networkSupported)
           throw new Error(
-            "Прямое TCP-подключение доступно в приложениях OpenHand для macOS и Windows.",
+            "Прямое TCP-подключение доступно в приложениях GrafiX для macOS и Windows.",
           );
         if (
           !networkHost ||
@@ -837,7 +837,7 @@ export function usePlotter() {
         );
         void notifyPlotter(
           "Смените лист",
-          `Завершено: ${change.completedLabel.toLowerCase()}. Подготовьте ${change.nextLabel.toLowerCase()} и нажмите «Продолжить» в OpenHand.`,
+          `Завершено: ${change.completedLabel.toLowerCase()}. Подготовьте ${change.nextLabel.toLowerCase()} и нажмите «Продолжить» в GrafiX.`,
         ).catch(() => {});
         await waiting;
         if (abortRef.current)

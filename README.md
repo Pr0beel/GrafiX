@@ -1,13 +1,13 @@
 <div align="center">
-  <img src="./public/app-icon.png" width="112" height="112" alt="OpenHand">
+  <img src="./public/app-icon.png" width="112" height="112" alt="GrafiX">
 
-# OpenHand
+# GrafiX
 
 **Ваш текст. Ваш почерк. На экране и на бумаге.**
 
 Редактор рукописных документов, студия шрифтов и управление перьевым плоттером.
 
-[Открыть в браузере](https://renothingg.github.io/OpenHand/) · [Релизы](https://github.com/ReNothingg/OpenHand/releases) · [Видеообзор](https://www.youtube.com/watch?v=TxZVIGn5Rf8)
+[Скачать для Windows](https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/releases/latest) · [Все релизы](https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/releases) · [Сообщить о проблеме](https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/issues)
 
 macOS · Windows · Web
 
@@ -18,7 +18,7 @@ macOS · Windows · Web
 ## От текста к рукописной странице
 
 Напишите текст в Markdown или LaTeX, выберите почерк и настройте лист.
-OpenHand разложит материал по страницам и покажет результат до печати.
+GrafiX разложит материал по страницам и покажет результат до печати.
 Готовый документ можно сохранить в PDF, экспортировать в G-code или написать
 на бумаге совместимым плоттером.
 
@@ -54,7 +54,7 @@ OpenHand разложит материал по страницам и покаж
 
 Включите **«Настоящий почерк»** и настройте **«Автоварианты формы букв»**.
 Для GFont меняются очертания петель, дуг и хвостов, а не только размер или толщина
-линии. Если в шрифте записано несколько начертаний, OpenHand выбирает их с учётом
+линии. Если в шрифте записано несколько начертаний, GrafiX выбирает их с учётом
 положения в слове и добавляет плавные изменения геометрии.
 
 Автоварианты строятся из исходного начертания и сохраняют его узнаваемость.
@@ -191,7 +191,7 @@ npm run dev
 | `npm run typecheck` | Проверка TypeScript |
 | `npm run build` | Сайт и настольное приложение для текущей ОС |
 | `npm run build:web` | Сайт в `docs/` |
-| `npm run macos:build` | Универсальный `macos/build/OpenHand.app` |
+| `npm run macos:build` | Универсальный `macos/build/GrafiX.app` |
 | `npm run windows:build` | Windows x64 в `windows/build/` |
 | `npm run windows:build:arm64` | Windows ARM64 |
 | `npm run verify:web-sync` | Проверка совпадения web-ресурсов сайта и macOS |
@@ -203,20 +203,20 @@ npm run dev
 ### Выпуск и обновления
 
 Версия задаётся один раз в `package.json`; сборки Windows и macOS берут её оттуда.
-`windows/build/OpenHand.exe` содержит интерфейс внутри и запускается без распаковки.
+`windows/build/GrafiX.exe` содержит интерфейс внутри и запускается без распаковки.
 
 1. Повысьте `version` в `package.json` и соберите приложения.
-2. Создайте на GitHub релиз с тегом `v<версия>`, например `v0.6.0`.
-3. Приложите `OpenHand.exe` (Windows x64), `OpenHand-arm64.exe` (Windows ARM64, если собирали)
-   и `OpenHand-macos.zip` (macOS).
+2. Создайте на GitHub релиз с тегом `v<версия>`, например `v0.7.0`.
+3. Приложите `GrafiX.exe` (Windows x64), `GrafiX-arm64.exe` (Windows ARM64, если собирали)
+   и `GrafiX-macos.zip` (macOS).
 
 Приложения проверяют последний релиз при запуске (не чаще раза в сутки) и по команде «Проверить обновления…»
-(Windows — меню «Справка», macOS — меню «OpenHand»), скачивают файл и перезапускаются.
+(Windows — меню «Справка», macOS — меню «GrafiX»), скачивают файл и перезапускаются.
 
 ## Лицензия
 
-© 2026 ReNothingg. Все права защищены.
-OpenHand распространяется на условиях [проприетарной лицензии](./LICENSE).
+© 2026 Pr0beel. Все права защищены.
+GrafiX распространяется на условиях [проприетарной лицензии](./LICENSE).
 Публичный доступ к исходному коду не означает разрешения на его свободное использование.
 
 ## Почерк по умолчанию

@@ -261,7 +261,7 @@ internal sealed class NativeBridge : IDisposable
                 {
                     if (_notification is null)
                     {
-                        _notification = new NotifyIcon { Icon = _owner.Icon ?? System.Drawing.SystemIcons.Information, Text = "OpenHand", Visible = true };
+                        _notification = new NotifyIcon { Icon = _owner.Icon ?? System.Drawing.SystemIcons.Information, Text = "GrafiX", Visible = true };
                         _notification.BalloonTipClicked += (_, _) => {
                             if (_owner.IsDisposed) return;
                             if (_owner.WindowState == FormWindowState.Minimized) _owner.WindowState = FormWindowState.Normal;
@@ -269,7 +269,7 @@ internal sealed class NativeBridge : IDisposable
                             _owner.Activate();
                         };
                     }
-                    var title = GetOptionalString(payload, "title", "OpenHand");
+                    var title = GetOptionalString(payload, "title", "GrafiX");
                     var body = GetOptionalString(payload, "body", "");
                     _notification.ShowBalloonTip(15000, title[..Math.Min(title.Length, 63)], body[..Math.Min(body.Length, 500)], ToolTipIcon.Info);
                     Resolve(id, new { delivered = true });
@@ -433,7 +433,7 @@ internal sealed class NativeBridge : IDisposable
             return;
         }
         var proposedName = SanitizeFilename(
-            GetOptionalString(payload, "name", "openhand-file"));
+            GetOptionalString(payload, "name", "grafix-file"));
         var bytes = Convert.FromBase64String(
             GetRequiredString(payload, "data"));
         var extension = Path.GetExtension(proposedName);
@@ -545,7 +545,7 @@ internal sealed class NativeBridge : IDisposable
         MessageBox.Show(
             _owner,
             message,
-            "OpenHand",
+            "GrafiX",
             MessageBoxButtons.OK,
             MessageBoxIcon.Warning);
     }
@@ -661,7 +661,7 @@ internal sealed class NativeBridge : IDisposable
             .Select(character => invalid.Contains(character) ? '-' : character)
             .ToArray())
             .Trim();
-        return string.IsNullOrWhiteSpace(cleaned) ? "openhand-file" : cleaned;
+        return string.IsNullOrWhiteSpace(cleaned) ? "grafix-file" : cleaned;
     }
 
     private static string BuildSaveFilter(string extension)
@@ -670,7 +670,7 @@ internal sealed class NativeBridge : IDisposable
         {
             return "Все файлы (*.*)|*.*";
         }
-        return $"Файл OpenHand (*{extension})|*{extension}|Все файлы (*.*)|*.*";
+        return $"Файл GrafiX (*{extension})|*{extension}|Все файлы (*.*)|*.*";
     }
 
     public void Dispose()

@@ -216,7 +216,7 @@ function findEndOfCentralDirectory(view: DataView) {
 async function inflateRaw(bytes: Uint8Array) {
   if (!globalThis.DecompressionStream) {
     throw new Error(
-      "Браузер не поддерживает распаковку .gfont. Откройте OpenHand в Chrome или Edge.",
+      "Браузер не поддерживает распаковку .gfont. Откройте GrafiX в Chrome или Edge.",
     );
   }
   const stream = new Blob([bytes.slice().buffer])

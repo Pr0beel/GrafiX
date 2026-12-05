@@ -1,4 +1,4 @@
-/* OpenHand shell: one header, three working columns, quiet controls.
+/* GrafiX shell: one header, three working columns, quiet controls.
    Loaded last, so it settles the earlier layered rules. */
 
 :root {
@@ -65,10 +65,17 @@
   color: var(--text-primary);
 }
 :root:root .oh-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
   white-space: nowrap;
+}
+:root:root .oh-brand img {
+  display: block;
+  flex: none;
 }
 :root:root .oh-header-host {
   flex: 1 1 0;

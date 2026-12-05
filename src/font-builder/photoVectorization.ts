@@ -524,7 +524,7 @@ export function createPhotoTemplateSvg(characters) {
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 ${outerWidth} ${outerHeight}">
     <rect width="100%" height="100%" fill="#fff"/>
-    <text x="100" y="54" fill="#111827" font-family="Arial, sans-serif" font-size="24" font-weight="700">OpenHand — бланк почерка</text>
+    <text x="100" y="54" fill="#111827" font-family="Arial, sans-serif" font-size="24" font-weight="700">GrafiX — бланк почерка</text>
     <text x="100" y="78" fill="#64748b" font-family="Arial, sans-serif" font-size="14">Пишите внутри клеток тёмной ручкой. Не закрашивайте четыре чёрные метки.</text>
     ${markers}
     ${cells}

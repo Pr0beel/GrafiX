@@ -2,7 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Cooperating OpenHand windows/processes hold this lock for the entire port session.
+/// Cooperating GrafiX windows/processes hold this lock for the entire port session.
 /// Kernel TIOCEXCL and the targeted legacy-owner check cover other serial clients.
 final class SerialPortLease {
     private let descriptor: Int32
@@ -21,7 +21,7 @@ final class SerialPortLease {
     }
 
     static var defaultDirectory: URL {
-        URL(fileURLWithPath: "/private/tmp/com.renothingg.openhand-port-locks-\(geteuid())", isDirectory: true)
+        URL(fileURLWithPath: "/private/tmp/io.github.pr0beel.grafix-port-locks-\(geteuid())", isDirectory: true)
     }
 
     static func acquire(path: String, directory: URL = SerialPortLease.defaultDirectory) throws -> SerialPortLease {
@@ -41,7 +41,7 @@ final class SerialPortLease {
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             let code = errno
             Darwin.close(fd)
-            if code == EWOULDBLOCK { throw SerialConnectionError.portBusy(path, "другим окном или копией OpenHand") }
+            if code == EWOULDBLOCK { throw SerialConnectionError.portBusy(path, "другим окном или копией GrafiX") }
             throw SerialConnectionError.ownershipCheckFailed(path, code)
         }
         return SerialPortLease(descriptor: fd)

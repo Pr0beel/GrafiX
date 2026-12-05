@@ -73,14 +73,14 @@ internal sealed class MainForm : Form, IMessageFilter
             _permittedNavigation = null;
             _recoveryNavigationId = null;
             _nativeBridge?.FinishPageChange();
-            ShowFatalError($"Не удалось восстановить интерфейс. Перезапустите OpenHand.\n\n{error.Message}");
+            ShowFatalError($"Не удалось восстановить интерфейс. Перезапустите GrafiX.\n\n{error.Message}");
         }
     }
 
     public MainForm(string? initialDocument)
     {
         _initialDocument = initialDocument;
-        Text = "OpenHand";
+        Text = "GrafiX";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1440, 900);
         MinimumSize = new Size(980, 680);
@@ -119,7 +119,7 @@ internal sealed class MainForm : Form, IMessageFilter
         helpMenu.DropDownItems.Add(new ToolStripMenuItem($"Версия {UpdateService.CurrentVersionText}") { Enabled = false });
         helpMenu.DropDownItems.Add(new ToolStripSeparator());
         var contact = new ToolStripMenuItem("Связаться с разработчиком");
-        contact.Click += (_, _) => Process.Start(new ProcessStartInfo("https://renothingg.github.io/?contact") { UseShellExecute = true });
+        contact.Click += (_, _) => Process.Start(new ProcessStartInfo("https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/issues") { UseShellExecute = true });
         helpMenu.DropDownItems.Add(contact); menu.Items.Add(helpMenu);
         MainMenuStrip = menu;
         Controls.Add(menu);
@@ -188,13 +188,13 @@ internal sealed class MainForm : Form, IMessageFilter
         }
         catch (Exception error)
         {
-            ShowFatalError($"Не удалось прочитать интерфейс OpenHand.\n\n{error.Message}");
+            ShowFatalError($"Не удалось прочитать интерфейс GrafiX.\n\n{error.Message}");
             return;
         }
         if (_webAssets is null && webRoot is null)
         {
             ShowFatalError(
-                "Не найдены ресурсы OpenHand.\n\n" +
+                "Не найдены ресурсы GrafiX.\n\n" +
                 "Выполните «npm run build:web» в корне проекта и пересоберите Windows-приложение.");
             return;
         }
@@ -203,7 +203,7 @@ internal sealed class MainForm : Form, IMessageFilter
         {
             var userDataFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "OpenHand",
+                "GrafiX",
                 "WebView2");
             Directory.CreateDirectory(userDataFolder);
             var environment = await CoreWebView2Environment.CreateAsync(
@@ -214,7 +214,7 @@ internal sealed class MainForm : Form, IMessageFilter
         {
             ShowFatalError(
                 "Не найден Microsoft Edge WebView2 Runtime.\n\n" +
-                "Установите Evergreen WebView2 Runtime и снова запустите OpenHand.");
+                "Установите Evergreen WebView2 Runtime и снова запустите GrafiX.");
             return;
         }
         catch (Exception error)
@@ -291,7 +291,7 @@ internal sealed class MainForm : Form, IMessageFilter
                 _permittedNavigation = null;
                 _recoveryNavigationId = null;
                 _nativeBridge?.FinishPageChange();
-                ShowFatalError("Интерфейс снова завершился во время восстановления. Перезапустите OpenHand.");
+                ShowFatalError("Интерфейс снова завершился во время восстановления. Перезапустите GrafiX.");
                 return;
             }
             await ReplacePageAfterStoppingAsync();
@@ -456,7 +456,7 @@ internal sealed class MainForm : Form, IMessageFilter
         using var panel = new SaveFileDialog
         {
             FileName = string.IsNullOrWhiteSpace(proposedName)
-                ? "openhand-file"
+                ? "grafix-file"
                 : proposedName,
             Filter = "Все файлы (*.*)|*.*",
             OverwritePrompt = true,
@@ -613,7 +613,7 @@ internal sealed class MainForm : Form, IMessageFilter
             if (release is null || release.Version <= UpdateService.CurrentVersion)
             {
                 if (userInitiated)
-                    MessageBox.Show(this, $"Установлена последняя версия OpenHand ({current}).",
+                    MessageBox.Show(this, $"Установлена последняя версия GrafiX ({current}).",
                         "Обновления", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -624,13 +624,13 @@ internal sealed class MainForm : Form, IMessageFilter
             var replaceable = asset is not null && UpdateService.CanReplaceExecutable();
             var notes = SummarizeReleaseNotes(release.Notes);
             var question = replaceable
-                ? "Скачать и установить сейчас? OpenHand перезапустится, документ и настройки сохранятся."
+                ? "Скачать и установить сейчас? GrafiX перезапустится, документ и настройки сохранятся."
                 : "Открыть страницу выпуска, чтобы скачать его вручную?";
             var answer = MessageBox.Show(
                 this,
                 $"Доступна версия {available}. Сейчас установлена {current}.\n\n" +
                 (notes.Length > 0 ? notes + "\n\n" : "") + question,
-                "Доступно обновление OpenHand",
+                "Доступно обновление GrafiX",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Information);
             if (answer != DialogResult.Yes)
@@ -664,8 +664,8 @@ internal sealed class MainForm : Form, IMessageFilter
             catch (Exception error)
             {
                 MessageBox.Show(this,
-                    $"Обновление {available} установлено, но новую версию не удалось запустить: {error.Message}\n\nЗакройте OpenHand и откройте его снова.",
-                    "Обновление OpenHand", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    $"Обновление {available} установлено, но новую версию не удалось запустить: {error.Message}\n\nЗакройте GrafiX и откройте его снова.",
+                    "Обновление GrafiX", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             Close();
@@ -677,7 +677,7 @@ internal sealed class MainForm : Form, IMessageFilter
         catch (Exception error)
         {
             var reason = error is OperationCanceledException ? "Сервер не ответил вовремя." : error.Message;
-            MessageBox.Show(this, $"Не удалось обновить OpenHand.\n\n{reason}",
+            MessageBox.Show(this, $"Не удалось обновить GrafiX.\n\n{reason}",
                 "Обновления", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
@@ -692,7 +692,7 @@ internal sealed class MainForm : Form, IMessageFilter
         if (_nativeBridge?.NeedsShutdown != true) return true;
         MessageBox.Show(this,
             "Сначала остановите запись и отключите плоттер, затем снова выберите «Справка → Проверить обновления…».",
-            "Обновление OpenHand", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            "Обновление GrafiX", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return false;
     }
 
@@ -713,7 +713,7 @@ internal sealed class MainForm : Form, IMessageFilter
         using var cancel = new CancellationTokenSource();
         using var dialog = new Form
         {
-            Text = "Обновление OpenHand",
+            Text = "Обновление GrafiX",
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
             MinimizeBox = false,
@@ -788,7 +788,7 @@ internal sealed class MainForm : Form, IMessageFilter
             return;
         }
         _loadingErrorShown = true;
-        ShowFatalError($"Не удалось загрузить OpenHand.\n\n{reason}");
+        ShowFatalError($"Не удалось загрузить GrafiX.\n\n{reason}");
     }
 
     private void ShowFatalError(string message)
@@ -796,7 +796,7 @@ internal sealed class MainForm : Form, IMessageFilter
         MessageBox.Show(
             this,
             message,
-            "OpenHand",
+            "GrafiX",
             MessageBoxButtons.OK,
             MessageBoxIcon.Error);
     }
@@ -806,7 +806,7 @@ internal sealed class MainForm : Form, IMessageFilter
         var path = Path.Combine(AppContext.BaseDirectory, "app-icon.png");
         if (!File.Exists(path))
         {
-            // A lone OpenHand.exe carries its icon inside.
+            // A lone GrafiX.exe carries its icon inside.
             try
             {
                 if (Environment.ProcessPath is { } program)

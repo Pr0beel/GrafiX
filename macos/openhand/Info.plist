@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-		<string>OpenHand</string>
+		<string>GrafiX</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -23,7 +23,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.renothingg.openhand.gcode</string>
+				<string>io.github.pr0beel.grafix.gcode</string>
 			</array>
 		</dict>
 	</array>
@@ -59,7 +59,7 @@
 			<key>UTTypeDescription</key>
 			<string>G-code</string>
 			<key>UTTypeIdentifier</key>
-			<string>com.renothingg.openhand.gcode</string>
+			<string>io.github.pr0beel.grafix.gcode</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

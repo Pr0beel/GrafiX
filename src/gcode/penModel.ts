@@ -5,7 +5,9 @@ export type GCodePenModel =
   | { kind: "servo"; command: "M3" | "M280"; up: number; down: number }
   | { kind: "spindle" };
 
-const HEADER = "; OpenHand-Pen: ";
+const HEADER = "; GrafiX-Pen: ";
+/** Files saved before the rename carry the old marker; they still open. */
+const HEADERS = [HEADER, "; OpenHand-Pen: "];
 
 export function validatePenModel(value: unknown): GCodePenModel | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -31,8 +33,9 @@ export function penModelForConfig(config: any): GCodePenModel | undefined {
 export function readPenModel(source: string): GCodePenModel | undefined {
   // Bounded header parsing; arbitrary comments are never executable instructions.
   for (const line of source.slice(0, 2048).split(/\r?\n/).slice(0, 8)) {
-    if (!line.startsWith(HEADER) || line.length > 256) continue;
-    try { return validatePenModel(JSON.parse(line.slice(HEADER.length))); } catch { return undefined; }
+    const header = HEADERS.find((candidate) => line.startsWith(candidate));
+    if (!header || line.length > 256) continue;
+    try { return validatePenModel(JSON.parse(line.slice(header.length))); } catch { return undefined; }
   }
   return undefined;
 }

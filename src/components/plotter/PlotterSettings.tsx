@@ -325,7 +325,7 @@ export default function PlotterSettings({ workspace, penControls }: { workspace:
               !plotter.networkSupported && (
                 <p className="plotter-warning">
                   Браузер не разрешает прямой TCP-доступ. Wi‑Fi-подключение
-                  работает в приложениях OpenHand для macOS и Windows.
+                  работает в приложениях GrafiX для macOS и Windows.
                 </p>
               )}
           </div>

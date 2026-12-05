@@ -61,7 +61,7 @@ export default function ApplicationViews({ initialView = "document" }: { initial
   return <>
     {/* Keep document, pen reference and job preparation alive across auxiliary views. */}
     <div hidden={activeView !== "document"} className="document-view-shell">
-      {(documentVisited || activeView === "document") && <Suspense fallback={<div className="view-loading"><AuxiliaryPlotterControls />Загрузка OpenHand…</div>}>
+      {(documentVisited || activeView === "document") && <Suspense fallback={<div className="view-loading"><AuxiliaryPlotterControls />Загрузка GrafiX…</div>}>
         <App active={activeView === "document"} />
       </Suspense>}
     </div>

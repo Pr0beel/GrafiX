@@ -7,14 +7,14 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app-icon.ico</ApplicationIcon>
-    <AssemblyName>OpenHand</AssemblyName>
+    <AssemblyName>GrafiX</AssemblyName>
     <RootNamespace>OpenHand</RootNamespace>
     <!-- build-release.ps1 passes the version from package.json; this is the fallback. -->
-    <Version>0.6.0</Version>
-    <Authors>OpenHand contributors</Authors>
-    <Description>Нативная Windows-оболочка OpenHand для управления пишущим плоттером.</Description>
-    <Product>OpenHand</Product>
-    <Copyright>Copyright © 2026 OpenHand contributors</Copyright>
+    <Version>0.7.0</Version>
+    <Authors>Pr0beel</Authors>
+    <Description>Нативная Windows-оболочка GrafiX для управления пишущим плоттером.</Description>
+    <Product>GrafiX</Product>
+    <Copyright>Copyright © 2026 Pr0beel</Copyright>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -26,7 +26,7 @@
     <PackageReference Include="System.IO.Ports" Version="10.0.10" />
   </ItemGroup>
 
-  <!-- The web interface travels inside OpenHand.exe (see WebAssets.cs), so the program runs on its own. -->
+  <!-- The web interface travels inside GrafiX.exe (see WebAssets.cs), so the program runs on its own. -->
   <ItemGroup>
     <WebAssetFile Include="..\docs\**\*" />
   </ItemGroup>
@@ -47,19 +47,19 @@
   <Target Name="ValidateWebAssets" BeforeTargets="BeforeBuild">
     <Error
       Condition="!Exists('..\docs\index.html')"
-      Text="Не найдена web-сборка OpenHand. Выполните npm run build:web в корне проекта." />
+      Text="Не найдена web-сборка GrafiX. Выполните npm run build:web в корне проекта." />
   </Target>
 
   <Target Name="PackWebAssets" BeforeTargets="BeforeBuild" DependsOnTargets="ValidateWebAssets"
           Inputs="@(WebAssetFile)"
-          Outputs="$(IntermediateOutputPath)OpenHand.Web.zip">
+          Outputs="$(IntermediateOutputPath)GrafiX.Web.zip">
     <MakeDir Directories="$(IntermediateOutputPath)" />
-    <ZipDirectory SourceDirectory="..\docs" DestinationFile="$(IntermediateOutputPath)OpenHand.Web.zip" Overwrite="true" />
+    <ZipDirectory SourceDirectory="..\docs" DestinationFile="$(IntermediateOutputPath)GrafiX.Web.zip" Overwrite="true" />
   </Target>
 
   <Target Name="EmbedWebAssets" BeforeTargets="BeforeBuild" DependsOnTargets="PackWebAssets">
     <ItemGroup>
-      <EmbeddedResource Include="$(IntermediateOutputPath)OpenHand.Web.zip" LogicalName="OpenHand.Web.zip" />
+      <EmbeddedResource Include="$(IntermediateOutputPath)GrafiX.Web.zip" LogicalName="GrafiX.Web.zip" />
     </ItemGroup>
   </Target>
 

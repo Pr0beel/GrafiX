@@ -39,7 +39,10 @@ export default function AppHeader({
     window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "device" }));
   return (
     <header className="oh-header">
-      <strong className="oh-brand">OpenHand</strong>
+      <strong className="oh-brand">
+        <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width="22" height="22" />
+        GrafiX
+      </strong>
       <nav className="oh-segmented" aria-label="Рабочее пространство">
         {WORKSPACES.map(([mode, label]) => (
           <button

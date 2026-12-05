@@ -48,7 +48,7 @@ internal static class UpdateService
     {
         var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
         // GitHub requires a User-Agent; it names the program only.
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("OpenHand-Updater", "1"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("GrafiX-Updater", "1"));
         return client;
     }
 
@@ -116,7 +116,9 @@ internal static class UpdateService
             .ToList();
         if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64)
             return programs.FirstOrDefault(asset => asset.Name.Contains("arm64", StringComparison.OrdinalIgnoreCase));
-        return programs.FirstOrDefault(asset => asset.Name.Equals("OpenHand.exe", StringComparison.OrdinalIgnoreCase))
+        // Releases before the rename shipped OpenHand.exe.
+        return programs.FirstOrDefault(asset => asset.Name.Equals("GrafiX.exe", StringComparison.OrdinalIgnoreCase))
+            ?? programs.FirstOrDefault(asset => asset.Name.Equals("OpenHand.exe", StringComparison.OrdinalIgnoreCase))
             ?? programs.FirstOrDefault(asset => asset.Name.Contains("x64", StringComparison.OrdinalIgnoreCase))
             ?? programs.FirstOrDefault(asset => !asset.Name.Contains("arm64", StringComparison.OrdinalIgnoreCase));
     }
@@ -163,7 +165,7 @@ internal static class UpdateService
         {
             var folder = Path.GetDirectoryName(CurrentExecutable);
             if (folder is null) return false;
-            var probe = Path.Combine(folder, $".openhand-write-test-{Environment.ProcessId}");
+            var probe = Path.Combine(folder, $".grafix-write-test-{Environment.ProcessId}");
             File.WriteAllText(probe, "");
             File.Delete(probe);
             return true;

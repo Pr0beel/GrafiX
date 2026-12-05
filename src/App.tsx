@@ -843,7 +843,7 @@ export default function App({ active = true }: { active?: boolean }) {
     const job = plotterWorkspace.createJob();
     const profile = plotterWorkspace.config.profile;
     downloadFile(
-      `openhand-page-${plotterWorkspace.activeIndex + 1}.${profile === "ebb" ? "ebb.txt" : "gcode"}`,
+      `grafix-page-${plotterWorkspace.activeIndex + 1}.${profile === "ebb" ? "ebb.txt" : "gcode"}`,
       serializePlotterGcode(job.commands, plotterWorkspace.config),
       "text/plain;charset=utf-8",
     );

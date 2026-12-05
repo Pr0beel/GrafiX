@@ -3,13 +3,13 @@ using System.IO.Compression;
 namespace OpenHand;
 
 /// <summary>
-/// The interface ships inside OpenHand.exe as a zip resource and is served to
+/// The interface ships inside GrafiX.exe as a zip resource and is served to
 /// WebView2 straight from memory, so the program runs on its own and writes
 /// nothing next to itself.
 /// </summary>
 internal sealed class WebAssets : IDisposable
 {
-    private const string ResourceName = "OpenHand.Web.zip";
+    private const string ResourceName = "GrafiX.Web.zip";
     public const string EntryFile = "index.html";
 
     private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)

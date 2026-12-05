@@ -341,7 +341,7 @@ export class VirtualGrbl {
   private system(line: string): string | "wait" {
     const command = line.toUpperCase().replace(/\s+/g, "");
     if (command === "$I") {
-      this.send("[VER:1.1h.20190825:OpenHand virtual]");
+      this.send("[VER:1.1h.20190825:GrafiX virtual]");
       this.send(`[OPT:V,${PLANNER_BLOCKS},${RX_BUFFER}]`);
       return "ok";
     }
