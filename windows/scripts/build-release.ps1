@@ -54,10 +54,19 @@ try {
         -DestinationPath $archivePath `
         -CompressionLevel Optimal
 
+    # Inno Setup installs per machine or, without administrator rights, per user.
     $innoSetupCandidates = @(
         'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
         'C:\Program Files\Inno Setup 6\ISCC.exe'
     )
+    if ($env:LOCALAPPDATA) {
+        $innoSetupCandidates += Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+    }
+    $isccOnPath = Get-Command 'ISCC.exe' -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($isccOnPath) {
+        $innoSetupCandidates += $isccOnPath.Source
+    }
     $innoSetup = $innoSetupCandidates |
         Where-Object { Test-Path -LiteralPath $_ } |
         Select-Object -First 1

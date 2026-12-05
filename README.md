@@ -7,7 +7,7 @@
 
 Редактор рукописных документов, студия шрифтов и управление перьевым плоттером.
 
-[Скачать для Windows](https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/releases/latest) · [Все релизы](https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/releases) · [Сообщить о проблеме](https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/issues)
+[Скачать для Windows](https://github.com/Pr0beel/GrafiX/releases/latest) · [Все релизы](https://github.com/Pr0beel/GrafiX/releases) · [Сообщить о проблеме](https://github.com/Pr0beel/GrafiX/issues)
 
 macOS · Windows · Web
 

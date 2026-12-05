@@ -52,10 +52,21 @@ internal static class Program
 
     private static string? FindInitialDocument(IEnumerable<string> args)
     {
-        return args
-            .Select(Path.GetFullPath)
-            .FirstOrDefault(path =>
-                File.Exists(path) &&
-                SupportedDocumentExtensions.Contains(Path.GetExtension(path)));
+        foreach (var argument in args)
+        {
+            string path;
+            try
+            {
+                path = Path.GetFullPath(argument);
+            }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // An empty or malformed argument must not stop the program from starting.
+                continue;
+            }
+            if (File.Exists(path) && SupportedDocumentExtensions.Contains(Path.GetExtension(path)))
+                return path;
+        }
+        return null;
     }
 }

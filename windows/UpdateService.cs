@@ -24,7 +24,7 @@ internal sealed record ReleaseInfo(
 internal static class UpdateService
 {
     /// <summary>Repository whose releases carry the Windows builds.</summary>
-    public const string Repository = "Pr0beel/OpenHard-by-ReNothingg-Pr0beel";
+    public const string Repository = "Pr0beel/GrafiX";
 
     private const string PreviousSuffix = ".old";
     private const string DownloadSuffix = ".download";
@@ -37,6 +37,8 @@ internal static class UpdateService
         $"{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}";
 
     public static string ReleasesPage => $"https://github.com/{Repository}/releases";
+
+    public static string IssuesPage => $"https://github.com/{Repository}/issues";
 
     private static Version ReadCurrentVersion()
     {
@@ -123,9 +125,7 @@ internal static class UpdateService
             ?? programs.FirstOrDefault(asset => !asset.Name.Contains("arm64", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static string StateFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "OpenHand");
+    private static string StateFolder => AppStorage.Folder;
 
     private static string StateFile => Path.Combine(StateFolder, "update-check.txt");
 

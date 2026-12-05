@@ -189,8 +189,9 @@ internal sealed class NativeBridge : IDisposable
                 var useSystem = root.TryGetProperty("system", out var system) && system.ValueKind == JsonValueKind.True;
                 var isDark = root.TryGetProperty("dark", out var dark) && dark.ValueKind == JsonValueKind.True;
                 if (useSystem) {
-                    var light = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
-                    isDark = Convert.ToInt32(light) == 0;
+                    // GetValue returns null when the key itself is missing: treat that as the light default.
+                    var light = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) ?? 1;
+                    isDark = light is int lightValue && lightValue == 0;
                     await _webView.ExecuteScriptAsync($"window.dispatchEvent(new CustomEvent('openhand:system-theme',{{detail:{{dark:{(isDark ? "true" : "false")}}}}}));");
                 }
                 _applyWindowTheme(isDark);

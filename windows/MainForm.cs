@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -11,6 +12,7 @@ internal sealed class MainForm : Form, IMessageFilter
 {
     private const string ApplicationHost = "app.openhand.local";
     private const long MaximumDocumentBytes = 64L * 1024 * 1024;
+    private const int HealthCheckAttempts = 80; // × 250 ms = 20 s
     private const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaBorderColor = 34;
@@ -112,6 +114,13 @@ internal sealed class MainForm : Form, IMessageFilter
         workspaceMenu.DropDownItems.Add(themeMenu);
         menu.Items.Add(workspaceMenu);
         UpdateMenu();
+
+        var plotterMenu = new ToolStripMenuItem("Плоттер");
+        var stopItem = new ToolStripMenuItem("СТОП — отменить движения") { ShortcutKeys = Keys.Control | Keys.OemPeriod };
+        stopItem.Click += async (_, _) => { if (_nativeBridge is { } bridge) await bridge.StopFromNativeUIAsync(); };
+        plotterMenu.DropDownItems.Add(stopItem);
+        menu.Items.Add(plotterMenu);
+
         var helpMenu = new ToolStripMenuItem("Справка");
         var checkUpdates = new ToolStripMenuItem("Проверить обновления…");
         checkUpdates.Click += async (_, _) => await CheckForUpdatesAsync(userInitiated: true);
@@ -119,16 +128,10 @@ internal sealed class MainForm : Form, IMessageFilter
         helpMenu.DropDownItems.Add(new ToolStripMenuItem($"Версия {UpdateService.CurrentVersionText}") { Enabled = false });
         helpMenu.DropDownItems.Add(new ToolStripSeparator());
         var contact = new ToolStripMenuItem("Связаться с разработчиком");
-        contact.Click += (_, _) => Process.Start(new ProcessStartInfo("https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/issues") { UseShellExecute = true });
+        contact.Click += (_, _) => OpenExternalUri(new Uri(UpdateService.IssuesPage));
         helpMenu.DropDownItems.Add(contact); menu.Items.Add(helpMenu);
         MainMenuStrip = menu;
         Controls.Add(menu);
-
-        var plotterMenu = new ToolStripMenuItem("Плоттер");
-        var stopItem = new ToolStripMenuItem("СТОП — отменить движения") { ShortcutKeys = Keys.Control | Keys.OemPeriod };
-        stopItem.Click += async (_, _) => { if (_nativeBridge is { } bridge) await bridge.StopFromNativeUIAsync(); };
-        plotterMenu.DropDownItems.Add(stopItem);
-        menu.Items.Add(plotterMenu);
         Application.AddMessageFilter(this);
         LoadApplicationIcon();
         Shown += async (_, _) => await InitializeWebViewAsync();
@@ -145,13 +148,20 @@ internal sealed class MainForm : Form, IMessageFilter
                 _webView.CoreWebView2?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
                 return;
             }
-            if (root.TryGetProperty("workspace", out var workspace)) { _menuWorkspace = workspace.GetString() ?? "document"; _menuReady = true; }
-            if (root.TryGetProperty("locked", out var locked)) _menuLocked = locked.GetBoolean();
-            if (root.TryGetProperty("editor", out var editor)) _menuEditor = editor.GetBoolean();
-            if (root.TryGetProperty("settings", out var settings)) _menuSettings = settings.GetBoolean();
-            if (root.TryGetProperty("appearance", out var appearance)) _menuAppearance = appearance.GetString() ?? "system";
+            if (root.TryGetProperty("workspace", out var workspace) && workspace.ValueKind == JsonValueKind.String) { _menuWorkspace = workspace.GetString() ?? "document"; _menuReady = true; }
+            if (TryReadBoolean(root, "locked", out var locked)) _menuLocked = locked;
+            if (TryReadBoolean(root, "editor", out var editor)) _menuEditor = editor;
+            if (TryReadBoolean(root, "settings", out var settings)) _menuSettings = settings;
+            if (root.TryGetProperty("appearance", out var appearance) && appearance.ValueKind == JsonValueKind.String) _menuAppearance = appearance.GetString() ?? "system";
             UpdateMenu();
         } catch (JsonException) { }
+    }
+    private static bool TryReadBoolean(JsonElement root, string property, out bool value) {
+        value = false;
+        if (!root.TryGetProperty(property, out var element) ||
+            element.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        value = element.GetBoolean();
+        return true;
     }
     private void UpdateMenu() {
         foreach (var (action, item) in _menuItems) {
@@ -201,10 +211,7 @@ internal sealed class MainForm : Form, IMessageFilter
 
         try
         {
-            var userDataFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "GrafiX",
-                "WebView2");
+            var userDataFolder = AppStorage.WebViewProfile();
             Directory.CreateDirectory(userDataFolder);
             var environment = await CoreWebView2Environment.CreateAsync(
                 userDataFolder: userDataFolder);
@@ -396,11 +403,13 @@ internal sealed class MainForm : Form, IMessageFilter
         _nativeBridge?.FinishPageChange();
         _loadingErrorShown = false;
 
-        for (var attempt = 0; attempt <= 20; attempt++)
+        // A slow computer may need a few seconds to unpack and start the interface.
+        for (var attempt = 0; attempt < HealthCheckAttempts; attempt++)
         {
+            if (IsDisposed || _allowClose || _webView.CoreWebView2 is not { } core) return;
             try
             {
-                var encoded = await _webView.CoreWebView2.ExecuteScriptAsync(
+                var encoded = await core.ExecuteScriptAsync(
                     """
                     JSON.stringify({
                       rootChildren: document.getElementById("root")?.childElementCount ?? 0,
@@ -426,13 +435,17 @@ internal sealed class MainForm : Form, IMessageFilter
                     }
                 }
             }
-            catch when (attempt < 20)
+            catch (Exception error)
             {
+                // The page may still be starting or already replaced; an exception
+                // here must not escape this async void handler and end the program.
+                Debug.WriteLine($"Interface health check failed: {error.Message}");
             }
 
             await Task.Delay(250);
         }
 
+        if (IsDisposed || _allowClose) return;
         ShowLoadingError(
             "React-интерфейс или нативный Serial API не инициализировались.");
     }
@@ -1038,8 +1051,9 @@ internal sealed class MainForm : Form, IMessageFilter
         }
     }
 
+    /// <summary>The file for the interface: window.__openhandReceiveFile reads name, type and data.</summary>
     private sealed record PendingDocument(
-        string Name,
-        string Type,
-        string Data);
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("data")] string Data);
 }

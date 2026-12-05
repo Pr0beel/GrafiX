@@ -43,7 +43,7 @@ struct openhandApp: App {
                 Button("Проверить обновления…") { UpdateChecker.shared.check(userInitiated: true) }
             }
             CommandGroup(replacing: .help) {
-                Link("Связаться с разработчиком", destination: URL(string: "https://github.com/Pr0beel/OpenHard-by-ReNothingg-Pr0beel/issues")!)
+                Link("Связаться с разработчиком", destination: URL(string: "https://github.com/Pr0beel/GrafiX/issues")!)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Открыть G-code…") { state.command("open") }

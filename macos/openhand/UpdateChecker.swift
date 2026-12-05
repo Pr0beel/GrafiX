@@ -9,7 +9,7 @@ final class UpdateChecker: NSObject {
     static let shared = UpdateChecker()
 
     /// Repository whose releases carry the builds.
-    static let repository = "Pr0beel/OpenHard-by-ReNothingg-Pr0beel"
+    static let repository = "Pr0beel/GrafiX"
     private static let automaticInterval: TimeInterval = 20 * 60 * 60
     private static let lastCheckKey = "OpenHandUpdateLastCheck"
     private static let declinedKey = "OpenHandUpdateDeclined"

@@ -265,7 +265,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.0;
+				MARKETING_VERSION = 0.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.pr0beel.grafix;
 				PRODUCT_NAME = GrafiX;
 				REGISTER_APP_GROUPS = YES;
@@ -301,7 +301,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.7.0;
+				MARKETING_VERSION = 0.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.pr0beel.grafix;
 				PRODUCT_NAME = GrafiX;
 				REGISTER_APP_GROUPS = YES;
