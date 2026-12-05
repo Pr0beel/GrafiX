@@ -36,8 +36,8 @@ export default function PlotterDiagnostics({ workspace }: { workspace: any }) {
       {build.builtAt && <time dateTime={build.builtAt}>{new Date(build.builtAt).toLocaleString("ru-RU")}</time>}
       <span>{native ? `${native} · USB-мост ${bridgeVersion || "старой версии"}` : "Браузерная версия"}</span>
     </div>
-    {native && bridgeVersion < 8 && <p className="plotter-warning">Открыта старая нативная оболочка. Для управления устройством запустите новую сборку GrafiX.</p>}
-    <button className="button" type="button" onClick={() => void exportReport()}>Сохранить диагностику</button>
+    {native && bridgeVersion < 9 && <p className="plotter-warning">Открыта старая нативная оболочка. Для управления устройством запустите новую сборку GrafiX.</p>}
+    <button className="oh-button device-diagnostics-save" type="button" onClick={() => void exportReport()}>Сохранить диагностику</button>
     <p className="device-hint">Локальный файл с параметрами устройства и последними ответами контроллера. Текст документа не включается.</p>
     {error && <p role="alert" className="plotter-error">{error}</p>}
     <div className="device-subsection"><h3>Журнал команд</h3><pre className="device-command-log">{workspace.plotter.logs.length

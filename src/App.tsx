@@ -16,8 +16,11 @@ import EmergencyStopNotice from "./components/plotter/EmergencyStopNotice";
 import PlotterDevicePage from "./components/plotter/PlotterDevicePage";
 import PlotterFooter from "./components/plotter/PlotterFooter";
 import AppHeader from "./components/shell/AppHeader";
+import WelcomeScreen, { readSkipWelcome } from "./components/WelcomeScreen";
+import { loadRecent, rememberDoc, titleFromText, type RecentDoc } from "./lib/recentDocs";
 import MenuButton from "./components/shell/MenuButton";
 import Icon from "./components/Icon";
+import { TrajectoryPlayer } from "./components/TrajectoryPlayer";
 import { serializePlotterGcode } from "./gcode/penModel";
 import { requestPrint } from "./lib/print";
 import { useDocumentPersistence } from "./hooks/useDocumentPersistence";
@@ -25,13 +28,15 @@ import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useIntegratedPlotter } from "./hooks/useIntegratedPlotter";
 import { usePreviewInteractions } from "./hooks/usePreviewInteractions";
 import { useRenderedPages } from "./hooks/useRenderedPages";
+import { useStudioSettings } from "./hooks/useStudioSettings";
+import { isNativeShell } from "./hooks/useSerialPorts";
+import { layoutOverridesFrom } from "./lib/sheetSettingsStore";
 import { downloadFile } from "./lib/files";
 import { loadStoredGFonts, saveStoredGFont } from "./lib/customGFonts";
 import { getPageMetrics } from "./lib/pagination";
 import {
   arrangeManualPages,
   createManualPages,
-  isPlacedBlock,
   updatePlacementDirective,
 } from "./lib/manualLayout";
 import {
@@ -41,6 +46,7 @@ import {
 } from "./lib/storage";
 import { renderMarkdown } from "./markdown";
 import { loadGFont } from "./plotter/gfont";
+import { previewGeometry } from "./plotter/previewGeometry";
 import { htmlToPlotterText } from "./plotter/richText";
 import {
   analyzeNaturalness,
@@ -58,6 +64,9 @@ export default function App({ active = true }: { active?: boolean }) {
       return "document";
     }
   });
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !readSkipWelcome());
+  const [docName, setDocName] = useState<string | null>(null);
+  const [recentDocs, setRecentDocs] = useState<RecentDoc[]>(loadRecent);
   const [markdown, setMarkdown] = useState(() =>
     loadStoredText(STORAGE_KEYS.markdown, SAMPLE_MARKDOWN),
   );
@@ -83,6 +92,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const [recordingOpen, setRecordingOpen] = useState(false);
   const [viewMode, setViewMode] = useState("single");
   const [panelWidth, setPanelWidth] = usePanelWidth("openhand.settings-width");
+  const [editorWidth, setEditorWidth] = usePanelWidth("openhand.editor-width", 340, 260, 720);
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   useEffect(() => {
     if (settings.writingStartEnabled) setActiveSheetIndex(settings.pageSize === "NotebookSpread" ? Math.floor(settings.writingStartPage / 2) : settings.writingStartPage);
@@ -95,6 +105,21 @@ export default function App({ active = true }: { active?: boolean }) {
   const [customFontsReady, setCustomFontsReady] = useState(false);
   const [texRenderer, setTexRenderer] = useState(null);
   const [saveNotice, setSaveNotice] = useState(null);
+  const [gostOpen, setGostOpen] = useState(false);
+  useEffect(() => {
+    if (!gostOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setGostOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [gostOpen]);
+  const [studio, setStudio] = useStudioSettings();
+  const [gostFit, setGostFit] = useState(true);
+  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === "undefined" ? 900 : window.innerHeight));
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const showLocalSaveError = useCallback(() => {
     setSaveNotice({
@@ -107,6 +132,7 @@ export default function App({ active = true }: { active?: boolean }) {
   const previewRef = useRef(null);
   const sourceImportRef = useRef(null);
   const settingsImportRef = useRef(null);
+  const gcodeImportRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const mediumWindow = window.matchMedia("(max-width: 1180px)");
@@ -246,13 +272,17 @@ export default function App({ active = true }: { active?: boolean }) {
     };
   }, [sourceMode, texRenderer]);
 
-  const customPlotterFont = useMemo(
-    () =>
-      customPlotterFonts.find(
-        (item) => item.plotterFontId === settings.plotterFontId,
-      ) || null,
-    [customPlotterFonts, settings.plotterFontId],
-  );
+  const customPlotterFont = useMemo(() => {
+    const id = settings.plotterFontId || "";
+    if (!id.startsWith("custom")) return null;
+    // Точное совпадение по id, затем по сырому id записи и по старому значению "custom" (самый свежий шрифт).
+    return (
+      customPlotterFonts.find((item) => item.plotterFontId === id) ||
+      customPlotterFonts.find((item) => item.id === id.replace(/^custom:/, "")) ||
+      (id === "custom" ? customPlotterFonts[0] : null) ||
+      null
+    );
+  }, [customPlotterFonts, settings.plotterFontId]);
 
   useEffect(() => {
     if (
@@ -276,6 +306,7 @@ export default function App({ active = true }: { active?: boolean }) {
       settings.marginTop,
       settings.marginLeft,
       settings.marginLeftEven,
+      settings.marginRight,
       settings.marginBottom,
       settings.textWidth,
     ],
@@ -297,19 +328,26 @@ export default function App({ active = true }: { active?: boolean }) {
       writingStartPositions: settings.writingStartPositions,
       marginLeft: settings.marginLeft,
       marginLeftEven: settings.marginLeftEven,
+      marginRight: settings.marginRight,
       marginBottom: settings.marginBottom,
       pageSize: settings.pageSize,
       pageOrientation: settings.pageOrientation,
+      // Без этого экранная разбивка не знала о «Компактной разбивке»: каждая пустая строка
+      // становилась отдельным пустым блоком в «Расставить» и раздвигала блоки на целую строку.
+      compactLayout: settings.compactLayout,
       seed: settings.seed,
-      directionChance: settings.directionChance,
+      directionChance: 0,
       wordFrequency: settings.wordFrequency,
-      maxWordTilt: settings.maxWordTilt,
-      maxLift: settings.maxLift,
-      fontRandomization: settings.fontRandomization,
-      maxLetterSpacing: settings.maxLetterSpacing,
+      // Эти параметры не попадают в траекторию плоттера: фиксируем 0, чтобы превью совпадало с записью.
+      maxWordTilt: 0,
+      maxLift: 0,
+      fontRandomization: settings.fontMixEnabled ? settings.fontRandomization : 0,
+      fontMixEnabled: settings.fontMixEnabled,
+      plotterFontPool: settings.plotterFontPool,
+      maxLetterSpacing: 0,
       letterFrequency: settings.letterFrequency,
-      maxLineDrift: settings.maxLineDrift,
-      maxLineIndent: settings.maxLineIndent,
+      maxLineDrift: 0,
+      maxLineIndent: 0,
       trueHandwriting: settings.trueHandwriting,
       glyphVariation: settings.glyphVariation,
       connectionStrength: settings.connectionStrength,
@@ -340,18 +378,22 @@ export default function App({ active = true }: { active?: boolean }) {
       settings.marginTop,
       settings.marginLeft,
       settings.marginLeftEven,
+      settings.marginRight,
       settings.marginBottom,
       settings.pageSize,
       settings.writingStartEnabled,
     settings.writingStartPage,
     settings.writingStartPositions,
       settings.pageOrientation,
+      settings.compactLayout,
       settings.seed,
       settings.directionChance,
       settings.wordFrequency,
       settings.maxWordTilt,
       settings.maxLift,
       settings.fontRandomization,
+      settings.fontMixEnabled,
+      settings.plotterFontPool,
       settings.maxLetterSpacing,
       settings.letterFrequency,
       settings.maxLineDrift,
@@ -402,7 +444,7 @@ export default function App({ active = true }: { active?: boolean }) {
       wordFrequency: deferredSettings.wordFrequency,
       maxWordTilt: deferredSettings.maxWordTilt,
       maxLift: deferredSettings.maxLift,
-      fontRandomization: deferredSettings.fontRandomization,
+      fontRandomization: deferredSettings.fontMixEnabled ? deferredSettings.fontRandomization : 0,
       maxLetterSpacing: deferredSettings.maxLetterSpacing,
       letterFrequency: deferredSettings.letterFrequency,
       maxLineDrift: deferredSettings.maxLineDrift,
@@ -567,6 +609,7 @@ export default function App({ active = true }: { active?: boolean }) {
     const file = event.target.files?.[0];
     if (!file) return;
     const contents = await file.text();
+    setDocName(file.name);
     if (file.name.toLowerCase().endsWith(".tex")) {
       setTexSource(contents);
       setSourceMode("tex");
@@ -601,8 +644,23 @@ export default function App({ active = true }: { active?: boolean }) {
       showLocalSaveError();
   };
 
+  const renamePreset = () => {
+    if (!activePreset) return;
+    const name = window.prompt("Новое название пресета:", activePreset)?.trim();
+    if (!name || name === activePreset) return;
+    if (presets[name] && !window.confirm(`Пресет «${name}» уже есть. Заменить его?`)) return;
+    const next = {};
+    Object.entries(presets).forEach(([key, value]) => { if (key !== activePreset) next[key] = value; });
+    next[name] = presets[activePreset];
+    setPresets(next);
+    setActivePreset(name);
+    if (!saveStoredValues({ [STORAGE_KEYS.presets]: JSON.stringify(next) }))
+      showLocalSaveError();
+  };
+
   const deletePreset = () => {
     if (!activePreset) return;
+    if (!window.confirm(`Удалить пресет «${activePreset}»?`)) return;
     const next = { ...presets };
     delete next[activePreset];
     setPresets(next);
@@ -663,13 +721,14 @@ export default function App({ active = true }: { active?: boolean }) {
   );
   const hasIntentionalPlacement = useMemo(
     () =>
-      plotterPageBlocks.some((blocks) => blocks.some(isPlacedBlock)),
+      plotterPageBlocks.some((blocks) =>
+        blocks.some((block) => block.defaultLayout || block.layout?.dirty),
+      ),
     [plotterPageBlocks],
   );
-  // Arranging blocks lays out every page block by block (see useIntegratedPlotter).
-  const arrangingBlocks = manualEditing && plotterEnabled;
+  const arrangeWithGfont = manualEditing && plotterEnabled;
   const plotterPageTexts = useMemo(() => {
-    if (!hasIntentionalPlacement && !arrangingBlocks) return [renderedDocumentText || activeSource];
+    if (!hasIntentionalPlacement && !arrangeWithGfont) return [renderedDocumentText || activeSource];
     if (!renderedPageTexts.length) return [activeSource];
     // A page that lost or gained a moved block must not repeat its original text:
     // build it from the blocks that actually sit on it.
@@ -679,11 +738,11 @@ export default function App({ active = true }: { active?: boolean }) {
         blocks.every((block) => block.originPage === pageIndex);
       return unchanged
         ? renderedPageTexts[pageIndex] || ""
-        : blocks.map((block) => block.text).filter(Boolean).join("\n");
+        : blocks.map((block) => block.text).filter(Boolean).join("\n\n");
     });
   }, [
     activeSource,
-    arrangingBlocks,
+    arrangeWithGfont,
     hasIntentionalPlacement,
     manualPages,
     plotterPageBlocks,
@@ -691,22 +750,77 @@ export default function App({ active = true }: { active?: boolean }) {
     renderedPageTexts,
   ]);
   const plotterLayoutBlocks = useMemo(
-    () => (hasIntentionalPlacement || arrangingBlocks ? plotterPageBlocks : [[]]),
-    [arrangingBlocks, hasIntentionalPlacement, plotterPageBlocks],
+    () => (hasIntentionalPlacement || arrangeWithGfont ? plotterPageBlocks : [[]]),
+    [hasIntentionalPlacement, arrangeWithGfont, plotterPageBlocks],
+  );
+  const layoutOverrides = useMemo(
+    () => layoutOverridesFrom(studio),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [studio.separateLetters, studio.freeLineSpacing, studio.geometry.centerGapEnabled, studio.geometry.centerGapMm, studio.geometry.lineStepMm,
+      studio.paragraphGapEnabled, studio.paragraphGapMm],
   );
   const plotterWorkspace = useIntegratedPlotter({
     enabled: plotterEnabled || workspaceMode !== "document",
     fontId: settings.plotterFontId,
     customFont: customPlotterFont,
+    customFontPending: !customFontsReady,
     pageTexts: plotterPageTexts,
     pageBlocks: plotterLayoutBlocks,
-    blockMode: arrangingBlocks,
     settings: deferredSettings,
     metrics: layoutMetrics,
     activeSheetIndex,
     onResetProgress: () => setActiveSheetIndex(0),
     pending: calculationPending,
+    overrides: layoutOverrides,
+    forceBlocks: arrangeWithGfont,
   });
+  // «Расставить» при GFont: рамки блоков измеряются самим шрифтом, а не экранным текстом.
+  const measuredFramesKey = useRef("");
+  // Блок отпустили или сбросили: остальные блоки заново обтекают сдвинутые руками.
+  const [manualReflow, setManualReflow] = useState(0);
+  useEffect(() => {
+    if (!arrangeWithGfont) {
+      measuredFramesKey.current = "";
+      return undefined;
+    }
+    const key = JSON.stringify([
+      manualPages.map((blocks) => blocks.map((block) => block.id)),
+      settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed,
+      settings.marginLeft, settings.marginTop, settings.textWidth, settings.paragraphGap, layoutOverrides, manualReflow,
+    ]);
+    if (measuredFramesKey.current === key || !plotterWorkspace.measureBlockFrames) return undefined;
+    measuredFramesKey.current = key;
+    let cancelled = false;
+    let finished = false;
+    const unplaced = manualPages.map((blocks, originPage) =>
+      blocks.map((block) => {
+        const layout = manualLayouts[originPage]?.[block.id];
+        return layout?.dirty ? { ...block, layout } : block.defaultLayout ? { ...block, layout: manualLayouts[originPage]?.[block.id] } : { ...block, layout: undefined };
+      }),
+    );
+    plotterWorkspace.measureBlockFrames(unplaced).then((frames) => {
+      finished = true;
+      if (cancelled) return;
+      setManualLayouts((current) => {
+        const next = { ...current };
+        Object.entries(frames as Record<string, Record<string, any>>).forEach(([page, byId]) => {
+          const originPage = Number(page);
+          next[originPage] = { ...(next[originPage] || {}) };
+          Object.entries(byId).forEach(([id, layout]) => {
+            if (!next[originPage][id]?.dirty) next[originPage][id] = layout;
+          });
+        });
+        return next;
+      });
+    });
+    return () => { cancelled = true; if (!finished) measuredFramesKey.current = ""; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrangeWithGfont, manualPages, plotterWorkspace.measureBlockFrames, settings.plotterFontId, settings.fontSize, settings.lineHeight, settings.pageSize, settings.seed, settings.marginLeft, settings.marginTop, settings.textWidth, settings.paragraphGap, layoutOverrides, manualReflow]);
+  // Геометрия превью «Лист и размеры» берётся из той же миллиметровой раскладки, по которой строится задание.
+  const gostGeometry = useMemo(
+    () => previewGeometry(layoutMetrics, plotterWorkspace.activeLayout?.page, settings.pageSize === "NotebookSpread"),
+    [layoutMetrics, plotterWorkspace.activeLayout, settings.pageSize],
+  );
   useEffect(() => {
     if (plotterWorkspace.running) {
       setEditorExpanded(false);
@@ -716,17 +830,19 @@ export default function App({ active = true }: { active?: boolean }) {
       setActiveSheetIndex(plotterWorkspace.plotter.printingSheet);
   }, [plotterWorkspace.running, plotterWorkspace.plotter.printingSheet]);
   const updateManualBlock = useCallback((originPage, blockId, patch) => {
-    setManualLayouts((current) => ({
-      ...current,
-      [originPage]: {
-        ...(current[originPage] || {}),
-        [blockId]: {
-          ...(current[originPage]?.[blockId] || {}),
-          ...patch,
-          dirty: true,
-        },
-      },
-    }));
+    setManualLayouts((current) => {
+      const next = {
+        ...(current[originPage]?.[blockId] || {}),
+        ...patch,
+        dirty: true,
+      };
+      // Высоту задали руками: запас измеренной рамки под подвес больше не действует.
+      if ("height" in patch) delete next.fitHeight;
+      return {
+        ...current,
+        [originPage]: { ...(current[originPage] || {}), [blockId]: next },
+      };
+    });
   }, []);
   const measureManualBlocks = useCallback((pageIndex, measurements) => {
     setManualLayouts((current) => {
@@ -756,40 +872,17 @@ export default function App({ active = true }: { active?: boolean }) {
       return changed ? next : current;
     });
   }, []);
-  // Fixes the blocks of a sheet at the frames they are written in right now.
-  const pinManualBlocks = useCallback((pageIndex, pins) => {
-    setManualLayouts((current) => {
-      const next = { ...current };
-      Object.entries(pins as Record<string, Record<string, any>>).forEach(([blockId, pin]) => {
-        const { originPage: origin, ...frame } = pin;
-        const originPage = Number.isFinite(origin) ? origin : pageIndex;
-        const existing = next[originPage]?.[blockId];
-        if (existing?.dirty) return;
-        next[originPage] = {
-          ...(next[originPage] || {}),
-          [blockId]: {
-            rotation: 0,
-            align: "left",
-            noWrap: false,
-            ...(existing || {}),
-            ...frame,
-            pageIndex,
-            dirty: true,
-          },
-        };
-      });
-      return next;
-    });
-  }, []);
   const resetManualBlock = useCallback((pageIndex, blockId) => {
     setManualLayouts((current) => {
       const pageLayout = { ...(current[pageIndex] || {}) };
       delete pageLayout[blockId];
       return { ...current, [pageIndex]: pageLayout };
     });
+    setManualReflow((value) => value + 1);
   }, []);
   const commitManualBlock = useCallback(
     (originPage, blockId, layout) => {
+      setManualReflow((value) => value + 1);
       if (sourceMode !== "markdown" || !blockId.startsWith("md-")) return;
       setMarkdown((current) =>
         updatePlacementDirective(current, blockId.slice(3), layout),
@@ -848,6 +941,54 @@ export default function App({ active = true }: { active?: boolean }) {
       "text/plain;charset=utf-8",
     );
   };
+  const setAppearance = (value: string) => {
+    try { localStorage.setItem("openhand.appearance", value); } catch { /* optional */ }
+    window.dispatchEvent(new CustomEvent("openhand:appearance", { detail: value }));
+  };
+  // В приложениях эти пункты выполняет оболочка; в браузере — сама страница.
+  const nativeCommand = (name: string) => {
+    if (isNativeShell()) {
+      window.dispatchEvent(new CustomEvent("openhand:native-command", { detail: name }));
+    } else if (name === "open") {
+      gcodeImportRef.current?.click();
+    } else if (name === "contact") {
+      window.open("https://github.com/Pr0beel/GrafiX/issues", "_blank", "noopener");
+    }
+  };
+  const openGcodeFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    window.__openhandReceiveFile?.({ name: file.name, content: await file.text() });
+  };
+  const inDocument = workspaceMode === "document";
+  const menuItems = [
+    { label: "Открыть исходник…", onSelect: () => sourceImportRef.current?.click(), disabled: headerLocked },
+    { label: "Открыть G-code…", onSelect: () => nativeCommand("open"), disabled: headerLocked },
+    { label: "Сохранить исходник (Ctrl+S)", onSelect: downloadSource, disabled: headerLocked },
+    { label: "Печать или PDF… (Ctrl+P)", onSelect: requestPrint, disabled: headerLocked || !inDocument },
+    { label: editorCollapsed ? "Показать редактор" : "Скрыть редактор", onSelect: () => setEditorCollapsed((value) => !value), disabled: headerLocked || !inDocument },
+    { label: settingsCollapsed ? "Показать панель настроек" : "Скрыть панель настроек", onSelect: () => setSettingsCollapsed((value) => !value), disabled: headerLocked || !inDocument },
+    { label: "Тема: как в системе", onSelect: () => setAppearance("system") },
+    { label: "Тема: светлая", onSelect: () => setAppearance("light") },
+    { label: "Тема: тёмная", onSelect: () => setAppearance("dark") },
+    ...(isNativeShell()
+      ? [{ label: "Проверить обновления…", onSelect: () => nativeCommand("check-updates"), disabled: headerLocked }]
+      : []),
+    { label: "Связаться с разработчиком", onSelect: () => nativeCommand("contact") },
+  ];
+  const currentText = (sourceMode === "tex" ? texSource : markdown) || "";
+  const currentIsSample = currentText === (sourceMode === "tex" ? SAMPLE_TEX : SAMPLE_MARKDOWN);
+  const currentTitle = docName ?? titleFromText(currentText);
+  useEffect(() => {
+    if (currentIsSample || !currentText.trim()) return undefined;
+    const timer = window.setTimeout(() => setRecentDocs(rememberDoc(currentTitle, sourceMode as "markdown" | "tex", currentText)), 1500);
+    return () => window.clearTimeout(timer);
+  }, [currentIsSample, currentText, currentTitle, sourceMode]);
+  const goDocument = () => {
+    setWelcomeOpen(false);
+    window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "document" }));
+  };
   const documentActions = workspaceMode === "document" && (
     <>
       <MenuButton
@@ -874,6 +1015,20 @@ export default function App({ active = true }: { active?: boolean }) {
       />
       <button
         type="button"
+        className="oh-button"
+        aria-pressed={gostOpen}
+        disabled={!plotterEnabled || plotterWorkspace.running}
+        title={
+          plotterEnabled
+            ? "Превью листа с анимацией траектории и размерами ГОСТ 2.307"
+            : "Для превью траектории выберите однолинейный GFont"
+        }
+        onClick={() => setGostOpen((value) => !value)}
+      >
+        <span>Лист и размеры</span>
+      </button>
+      <button
+        type="button"
         className="oh-button is-primary"
         aria-pressed={recordingVisible}
         disabled={!plotterEnabled || plotterWorkspace.running}
@@ -885,7 +1040,7 @@ export default function App({ active = true }: { active?: boolean }) {
         onClick={() => setRecordingOpen((value) => !value)}
       >
         <Icon name="pen" />
-        <span>Записать на бумаге</span>
+        <span>Записать</span>
       </button>
     </>
   );
@@ -900,13 +1055,48 @@ export default function App({ active = true }: { active?: boolean }) {
         </div>
       )}
       <style>{`@page { size: ${metrics.width}px ${metrics.height}px; margin: 0; }`}</style>
+      <WelcomeScreen
+        open={welcomeOpen}
+        lastTitle={currentText.trim().length > 0 && !currentIsSample ? currentTitle : ""}
+        recent={recentDocs}
+        onStart={goDocument}
+        onNew={() => {
+          if (!currentIsSample && currentText.trim()) setRecentDocs(rememberDoc(currentTitle, sourceMode as "markdown" | "tex", currentText));
+          setMarkdown("");
+          setSourceMode("markdown");
+          setDocName(null);
+          goDocument();
+        }}
+        onOpenRecent={(doc) => {
+          if (doc.mode === "tex") setTexSource(doc.text);
+          else setMarkdown(doc.text);
+          setSourceMode(doc.mode);
+          setDocName(doc.title);
+          goDocument();
+        }}
+        onOpenFile={() => {
+          goDocument();
+          sourceImportRef.current?.click();
+        }}
+        onWorkshop={() => {
+          setWelcomeOpen(false);
+          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "workshop" }));
+        }}
+        onDevice={() => {
+          setWelcomeOpen(false);
+          window.dispatchEvent(new CustomEvent("openhand:workspace", { detail: "device" }));
+        }}
+      />
       <AppHeader
+        onBrandClick={() => setWelcomeOpen(true)}
         workspaceMode={workspaceMode}
         locked={headerLocked}
         plotterStatus={plotterWorkspace.plotter.status}
+        plotterWorkspace={plotterWorkspace}
         onStop={plotterWorkspace.stop}
         setToolbarHost={setToolbarHost}
         actions={documentActions}
+        menuItems={menuItems}
       />
       {active && <EmergencyStopNotice workspace={plotterWorkspace} />}
       {workspaceMode === "device" ? (
@@ -917,8 +1107,13 @@ export default function App({ active = true }: { active?: boolean }) {
           toolbarHost={toolbarHost}
         />
       ) : (
-        <div className="workspace" style={{ "--settings-panel-size": `min(${panelWidth}px, 65vw)` } as React.CSSProperties}>
+        <div className="workspace" style={{
+          "--settings-panel-size": `min(${panelWidth}px, 65vw)`,
+          ...(editorCollapsed ? {} : { "--editor-panel-width": `min(${editorWidth}px, 55vw)` }),
+        } as React.CSSProperties}>
           {rightPanelOpen && <PanelResizeHandle className="document-resize-handle" width={panelWidth} onChange={setPanelWidth} />}
+          {!editorCollapsed && <PanelResizeHandle className="editor-resize-handle" side="left" min={260} max={720} maxViewportShare={0.55} resetWidth={340}
+            label="Ширина редактора" width={editorWidth} onChange={setEditorWidth} />}
           <EditorPanel
             locked={plotterWorkspace.running}
             sourceMode={sourceMode}
@@ -952,7 +1147,6 @@ export default function App({ active = true }: { active?: boolean }) {
             onUpdateManualBlock={updateManualBlock}
             onCommitManualBlock={commitManualBlock}
             onMeasureManualBlocks={measureManualBlocks}
-            onPinManualBlocks={pinManualBlocks}
             onResetManualBlock={resetManualBlock}
             settings={settings}
             metrics={metrics}
@@ -1004,6 +1198,7 @@ export default function App({ active = true }: { active?: boolean }) {
             selectPreset={selectPreset}
             savePreset={savePreset}
             deletePreset={deletePreset}
+            renamePreset={renamePreset}
             exportSettings={() =>
               downloadFile(
                 "handwriting-settings.json",
@@ -1028,8 +1223,85 @@ export default function App({ active = true }: { active?: boolean }) {
             }}
             closeSettings={() => setSettingsCollapsed(true)}
             settingsCollapsed={settingsCollapsed}
+            studio={studio}
+            setStudio={setStudio}
           />
           )}
+        </div>
+      )}
+
+      {gostOpen && plotterEnabled && workspaceMode === "document" && (
+        <div
+          role="dialog"
+          aria-label="Лист и размеры ГОСТ"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 60,
+            overflow: "auto",
+            padding: 16,
+            display: "grid",
+            gap: 12,
+            alignContent: "start",
+            background: "#17181b",
+            color: "#e6e6e6",
+          }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+            <strong>Предпросмотр траектории</strong>
+            <button
+              type="button"
+              className="oh-button"
+              aria-label="Предыдущий лист"
+              disabled={plotterWorkspace.activeIndex <= 0}
+              onClick={() => setActiveSheetIndex(Math.max(0, plotterWorkspace.activeIndex - 1))}
+            >
+              ←
+            </button>
+            <span>{`Лист ${plotterWorkspace.activeIndex + 1} / ${Math.max(1, plotterWorkspace.layouts.length)}`}</span>
+            <button
+              type="button"
+              className="oh-button"
+              aria-label="Следующий лист"
+              disabled={plotterWorkspace.activeIndex >= plotterWorkspace.layouts.length - 1}
+              onClick={() =>
+                setActiveSheetIndex(Math.min(plotterWorkspace.layouts.length - 1, plotterWorkspace.activeIndex + 1))
+              }
+            >
+              →
+            </button>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={studio.showGostDimensions}
+                onChange={(event) => setStudio({ ...studio, showGostDimensions: event.target.checked })}
+              />
+              Размеры ГОСТ
+            </label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={studio.showTravelMoves}
+                onChange={(event) => setStudio({ ...studio, showTravelMoves: event.target.checked })}
+              />
+              Холостые перелёты
+            </label>
+            <button type="button" className="oh-button" aria-pressed={gostFit} onClick={() => setGostFit((value) => !value)}>
+              По размеру окна
+            </button>
+            <span style={{ flex: 1 }} />
+            <button type="button" className="oh-button is-danger-outline" onClick={() => setGostOpen(false)}>
+              Закрыть (Esc)
+            </button>
+          </div>
+          <TrajectoryPlayer
+            geometry={gostGeometry}
+            strokes={plotterWorkspace.activeLayout?.strokes || []}
+            spread={settings.pageSize === "NotebookSpread"}
+            showGost={studio.showGostDimensions}
+            showTravel={studio.showTravelMoves}
+            fitHeight={gostFit ? Math.max(240, viewportHeight - 190) : null}
+          />
         </div>
       )}
 
@@ -1039,6 +1311,13 @@ export default function App({ active = true }: { active?: boolean }) {
         accept=".md,.markdown,.txt,.tex,text/markdown,text/plain,application/x-tex"
         hidden
         onChange={importSource}
+      />
+      <input
+        ref={gcodeImportRef}
+        type="file"
+        accept=".gcode,.nc,.tap,text/plain"
+        hidden
+        onChange={openGcodeFile}
       />
       <input
         ref={settingsImportRef}

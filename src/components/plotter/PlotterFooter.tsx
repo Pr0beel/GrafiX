@@ -1,9 +1,14 @@
+import PortPicker from "./PortPicker";
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import JogPad from "./JogPad";
+import PlotterVisualizer from "./PlotterVisualizer";
 import { enablePlotterNotifications } from "../../lib/notifications";
 import PlotterManualStart from "./PlotterManualStart";
 import Icon from "../Icon";
 import { withoutConnectBlocker } from "../../plotter/preflight";
 import { plural } from "../../lib/plural";
+import { Select } from "../../components/ui/Select";
 
 export function formatDuration(seconds: number) {
   if (!Number.isFinite(seconds)) return "—";
@@ -55,8 +60,14 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
               ),
         );
 
-  return (
-    <aside className="settings-panel panel oh-inspector recording-panel" aria-label="Запись на бумаге">
+  const statusText: Record<string, string> = {
+    disconnected: "Не подключён", connecting: "Подключение…", connected: "Подключён",
+    running: "Идёт запись", paused: "Пауза", "waiting-paper": "Смените лист",
+  };
+  const hardStop = () => { void workspace.stop?.(); };
+  return createPortal(
+    <div className="recording-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !running) onClose(); }}>
+    <aside className="recording-modal recording-panel" role="dialog" aria-modal="true" aria-label="Запись на бумаге">
       <div className="oh-toolbar inspector-header">
         <h2 className="oh-panel-title">Запись на бумаге</h2>
         <span className="oh-spacer" />
@@ -66,7 +77,9 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
           </button>
         )}
       </div>
-      <div className="oh-inspector-body">
+      <div className="recording-columns">
+      <div className="recording-col oh-inspector-body">
+        <h3 className="oh-group-title">Задание</h3>
         {plotter.progress.total > 0 && (
           <section className="oh-group recording-progress" aria-label="Ход записи">
             <div className="recording-progress-head">
@@ -84,7 +97,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
         {!running && (
           <section className="oh-group oh-step">
             <h3 className="oh-group-title"><span className="oh-step-number" aria-hidden="true">1</span>Какие листы записать</h3>
-            <select
+            <Select
               className="oh-select"
               aria-label="Какие листы записать"
               value={config.profile === "ebb" ? "current" : scope}
@@ -96,7 +109,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
               <option value="remaining">
                 С текущего до конца · {plural(remainingSheets, "лист", "листа", "листов")}
               </option>
-            </select>
+            </Select>
           </section>
         )}
 
@@ -138,7 +151,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
                       : "Предпросмотр движения"}
                 </span>
               </button>
-              <select
+              <Select
                 className="oh-select is-compact"
                 value={playback.speed}
                 aria-label="Скорость воспроизведения"
@@ -148,7 +161,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
                 <option value="4">4×</option>
                 <option value="8">8×</option>
                 <option value="16">16×</option>
-              </select>
+              </Select>
               {playback.progress > 0.001 && playback.progress < 0.999 && (
                 <button className="oh-link-button" type="button" disabled={!job.strokes?.length} onClick={playback.reset}>
                   Сначала · {Math.round(playback.progress * 100)}%
@@ -288,8 +301,41 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
           </div>
           <button className="oh-link-button" type="button" onClick={plotter.clearLogs}>Очистить</button>
         </details>
+        <section className="oh-group" aria-label="Сводка задания">
+          <span className="oh-note" title={timingExplanation}>
+            Пером {(job.drawDistance / 1000).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} м
+            {Number.isFinite(job.travelDistance) ? ` · перелёты ${(job.travelDistance / 1000).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} м` : ""}
+            {" · "}{formatNominalDuration(job.estimatedSeconds)}
+          </span>
+        </section>
+      </div>
+      <div className="recording-col oh-inspector-body">
+        <h3 className="oh-group-title">Плоттер и подгон пера</h3>
+        <section className="oh-group">
+          {!connected && plotter.status !== "connecting" && <PortPicker workspace={workspace} compact />}
+          <div className="recording-port">
+            <span className={`oh-status is-${plotter.status || "disconnected"}`} role="status">
+              <i aria-hidden="true" />
+              {statusText[plotter.status] || statusText.disconnected} · {String(config.profile || "").toUpperCase()}
+            </span>
+            {connected || plotter.status === "connecting" ? (
+              <button className="oh-button" type="button" onClick={workspace.forceDisconnect}>Отключить</button>
+            ) : (
+              <button className="oh-button" type="button" disabled={calibrationActive || busy} onClick={workspace.connect}>Подключить</button>
+            )}
+          </div>
+        </section>
+        <section className="oh-group">
+          <PlotterVisualizer workspace={workspace} compact />
+          <JogPad workspace={workspace} disabled={calibrationActive} />
+        </section>
+      </div>
       </div>
       <div className="oh-inspector-footer recording-footer">
+        {!running && <button className="oh-button" type="button" onClick={onClose}>Отмена</button>}
+        {plotter.status !== "disconnected" && (
+          <button className="oh-button is-danger" type="button" onClick={hardStop}>СТОП</button>
+        )}
         {!running && !recoveryAvailable && (
           <button
             className="oh-button is-primary"
@@ -332,5 +378,7 @@ export default function PlotterFooter({ workspace, onClose }: { workspace: any; 
         )}
       </div>
     </aside>
+    </div>,
+    document.body,
   );
 }

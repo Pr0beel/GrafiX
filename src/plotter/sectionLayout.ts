@@ -41,6 +41,11 @@ export async function layoutSections(text: string, font: any, page: any, config:
         break;
       }
     }
+    // Таблица, которой не хватило места на странице, переносится целиком на следующую колонку/страницу.
+    if (strokes.length && result.tableShrunk && !result.clipped) {
+      overflowText = chunks.slice(index).join("\n");
+      break;
+    }
     strokes.push(...result.strokes);
     reports.push(...result.trajectoryReport);
     result.missing.forEach(character => missing.add(character));

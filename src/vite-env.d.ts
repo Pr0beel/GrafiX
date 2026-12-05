@@ -18,6 +18,7 @@ declare const __OPENHAND_BUILD__: { revision: string; modified: boolean; builtAt
 
 interface Window {
   __openhandBridgeVersion?: number;
+  __openhandListPorts?: () => Promise<{ ports: { path: string; name: string }[]; selected: string }>;
   __openhandGetSessionState?: () => Promise<{ emergencyStopped: boolean; stopPending?: boolean; stopError?: string }>;
   __openhandRequestStatus?: () => Promise<unknown>;
   __openhandReleaseEmergencyStop?: () => Promise<unknown>;
@@ -48,6 +49,7 @@ interface Navigator {
   serial: {
     requestPort(options?: {
       openhandNetwork?: { host: string; port: number };
+      openhandPort?: string;
     }): Promise<any>;
     addEventListener(type: string, listener: EventListener): void;
     removeEventListener(type: string, listener: EventListener): void;

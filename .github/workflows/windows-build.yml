@@ -1,0 +1,55 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main, "mod/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      - name: Размеры ГОСТ не должны попадать в траекторию и G-code
+        run: npm run verify:overlay
+
+      # Внутри: npm run build:web (шрифты, typecheck, vite build) и
+      # dotnet publish (self-contained, single-file) для win-x64.
+      - name: Сборка Windows-приложения
+        run: npm run windows:build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GrafiX-win-x64
+          path: |
+            windows/build/GrafiX.exe
+            windows/build/GrafiX-win-x64.zip
+            windows/build/**/*Setup*.exe
+          if-no-files-found: error
+
+      - name: Публикация в Releases (по тегу v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          # GrafiX.exe — файл, который ищет встроенное обновление.
+          files: |
+            windows/build/GrafiX.exe
+            windows/build/GrafiX-win-x64.zip

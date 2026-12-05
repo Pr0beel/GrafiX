@@ -26,13 +26,9 @@ internal sealed class MainForm : Form, IMessageFilter
     private readonly string? _initialDocument;
     private NativeBridge? _nativeBridge;
     private PendingDocument? _pendingDocument;
-    private readonly Dictionary<string, ToolStripMenuItem> _menuItems = new();
     private string _menuWorkspace = "document";
     private bool _menuLocked;
     private bool _menuReady;
-    private bool _menuEditor = true;
-    private bool _menuSettings = true;
-    private string _menuAppearance = "system";
     private bool _runtimeReady;
     private bool _loadingErrorShown;
     private bool _escapePressed;
@@ -52,7 +48,6 @@ internal sealed class MainForm : Form, IMessageFilter
         _recoveryNavigationId = null;
         _runtimeReady = false;
         _menuReady = false;
-        UpdateMenu();
         var destination = url ?? _webView.Source?.AbsoluteUri ?? $"https://{ApplicationHost}/index.html";
         try
         {
@@ -89,49 +84,7 @@ internal sealed class MainForm : Form, IMessageFilter
         AutoScaleMode = AutoScaleMode.Dpi;
         AllowDrop = true;
         Controls.Add(_webView);
-        var menu = new MenuStrip { Renderer = new FlatMenuRenderer() };
-        ToolStripMenuItem Add(ToolStripMenuItem parent, string label, string action, Keys shortcut = Keys.None) {
-            var item = new ToolStripMenuItem(label) { ShortcutKeys = shortcut };
-            item.Click += async (_, _) => await RunMenuCommand(action);
-            parent.DropDownItems.Add(item); _menuItems[action] = item; return item;
-        }
-        var fileMenu = new ToolStripMenuItem("Файл");
-        Add(fileMenu, "Открыть G-code…", "open", Keys.Control | Keys.O);
-        Add(fileMenu, "Печать…", "print", Keys.Control | Keys.P);
-        menu.Items.Add(fileMenu);
-        var workspaceMenu = new ToolStripMenuItem("Рабочее пространство");
-        Add(workspaceMenu, "Документ", "document", Keys.Control | Keys.Shift | Keys.D1);
-        Add(workspaceMenu, "Мастерская плоттера", "workshop", Keys.Control | Keys.Shift | Keys.D2);
-        Add(workspaceMenu, "Плоттер", "device", Keys.Control | Keys.Shift | Keys.D3);
-        workspaceMenu.DropDownItems.Add(new ToolStripSeparator());
-        Add(workspaceMenu, "Редактор текста", "editor", Keys.Control | Keys.Alt | Keys.E);
-        Add(workspaceMenu, "Панель настроек", "settings", Keys.Control | Keys.Alt | Keys.S);
-        workspaceMenu.DropDownItems.Add(new ToolStripSeparator());
-        var themeMenu = new ToolStripMenuItem("Оформление");
-        Add(themeMenu, "Как в системе", "appearance:system");
-        Add(themeMenu, "Светлое", "appearance:light");
-        Add(themeMenu, "Тёмное", "appearance:dark");
-        workspaceMenu.DropDownItems.Add(themeMenu);
-        menu.Items.Add(workspaceMenu);
-        UpdateMenu();
-
-        var plotterMenu = new ToolStripMenuItem("Плоттер");
-        var stopItem = new ToolStripMenuItem("СТОП — отменить движения") { ShortcutKeys = Keys.Control | Keys.OemPeriod };
-        stopItem.Click += async (_, _) => { if (_nativeBridge is { } bridge) await bridge.StopFromNativeUIAsync(); };
-        plotterMenu.DropDownItems.Add(stopItem);
-        menu.Items.Add(plotterMenu);
-
-        var helpMenu = new ToolStripMenuItem("Справка");
-        var checkUpdates = new ToolStripMenuItem("Проверить обновления…");
-        checkUpdates.Click += async (_, _) => await CheckForUpdatesAsync(userInitiated: true);
-        helpMenu.DropDownItems.Add(checkUpdates);
-        helpMenu.DropDownItems.Add(new ToolStripMenuItem($"Версия {UpdateService.CurrentVersionText}") { Enabled = false });
-        helpMenu.DropDownItems.Add(new ToolStripSeparator());
-        var contact = new ToolStripMenuItem("Связаться с разработчиком");
-        contact.Click += (_, _) => OpenExternalUri(new Uri(UpdateService.IssuesPage));
-        helpMenu.DropDownItems.Add(contact); menu.Items.Add(helpMenu);
-        MainMenuStrip = menu;
-        Controls.Add(menu);
+        // Верхнего системного меню нет: действия живут в веб-шапке, горячие клавиши обрабатывает ProcessCmdKey.
         Application.AddMessageFilter(this);
         LoadApplicationIcon();
         Shown += async (_, _) => await InitializeWebViewAsync();
@@ -148,12 +101,15 @@ internal sealed class MainForm : Form, IMessageFilter
                 _webView.CoreWebView2?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
                 return;
             }
+            // Пункты веб-меню, которые выполняет оболочка: диалог открытия, обновления, ссылка.
+            // Диалог откладывается, чтобы не открываться внутри обработчика сообщения WebView2.
+            if (root.TryGetProperty("command", out var command) && command.ValueKind == JsonValueKind.String) {
+                var name = command.GetString();
+                BeginInvoke(new Action(() => RunNativeCommand(name)));
+                return;
+            }
             if (root.TryGetProperty("workspace", out var workspace) && workspace.ValueKind == JsonValueKind.String) { _menuWorkspace = workspace.GetString() ?? "document"; _menuReady = true; }
             if (TryReadBoolean(root, "locked", out var locked)) _menuLocked = locked;
-            if (TryReadBoolean(root, "editor", out var editor)) _menuEditor = editor;
-            if (TryReadBoolean(root, "settings", out var settings)) _menuSettings = settings;
-            if (root.TryGetProperty("appearance", out var appearance) && appearance.ValueKind == JsonValueKind.String) _menuAppearance = appearance.GetString() ?? "system";
-            UpdateMenu();
         } catch (JsonException) { }
     }
     private static bool TryReadBoolean(JsonElement root, string property, out bool value) {
@@ -163,17 +119,44 @@ internal sealed class MainForm : Form, IMessageFilter
         value = element.GetBoolean();
         return true;
     }
-    private void UpdateMenu() {
-        foreach (var (action, item) in _menuItems) {
-            item.Enabled = _menuReady && (!_menuLocked || action.StartsWith("appearance:"));
-            if (action is "editor" or "settings" or "print") item.Enabled &= _menuWorkspace == "document";
-            item.Checked = action switch {
-                "document" => _menuWorkspace == "document", "workshop" => _menuWorkspace == "workshop",
-                "device" => _menuWorkspace == "device",
-                "editor" => _menuEditor, "settings" => _menuSettings,
-                _ => action == "appearance:" + _menuAppearance
-            };
+    private bool CommandsAvailable => _menuReady && !_menuLocked && !_pageRecoveryInFlight;
+    private async void RunNativeCommand(string? name) {
+        try {
+            switch (name) {
+                case "open" when CommandsAvailable: await RunMenuCommand("open"); break;
+                case "check-updates": await CheckForUpdatesAsync(userInitiated: true); break;
+                case "contact": OpenExternalUri(new Uri(UpdateService.IssuesPage)); break;
+            }
+        } catch (Exception error) {
+            Debug.WriteLine($"Native command {name} failed: {error.Message}");
         }
+    }
+    protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
+        switch (keyData) {
+            case Keys.Control | Keys.OemPeriod:
+                // СТОП работает всегда, даже во время записи.
+                if (_nativeBridge is { } bridge) _ = bridge.StopFromNativeUIAsync();
+                return true;
+            case Keys.Control | Keys.O when CommandsAvailable:
+                RunNativeCommand("open");
+                return true;
+            case Keys.Control | Keys.Shift | Keys.D1 when CommandsAvailable:
+                _ = RunMenuCommand("document");
+                return true;
+            case Keys.Control | Keys.Shift | Keys.D2 when CommandsAvailable:
+                _ = RunMenuCommand("workshop");
+                return true;
+            case Keys.Control | Keys.Shift | Keys.D3 when CommandsAvailable:
+                _ = RunMenuCommand("device");
+                return true;
+            case Keys.Control | Keys.Alt | Keys.E when CommandsAvailable && _menuWorkspace == "document":
+                _ = RunMenuCommand("editor");
+                return true;
+            case Keys.Control | Keys.Alt | Keys.S when CommandsAvailable && _menuWorkspace == "document":
+                _ = RunMenuCommand("settings");
+                return true;
+        }
+        return base.ProcessCmdKey(ref message, keyData);
     }
     private async Task RunMenuCommand(string action) {
         var core = _webView.CoreWebView2;
@@ -874,15 +857,12 @@ internal sealed class MainForm : Form, IMessageFilter
                 sizeof(int));
         }
 
-        var captionColor = dark
-            ? ColorTranslator.ToWin32(Color.FromArgb(27, 27, 27))
-            : DwmColorDefault;
-        var textColor = dark
-            ? ColorTranslator.ToWin32(Color.FromArgb(252, 252, 252))
-            : DwmColorDefault;
-        var borderColor = dark
-            ? ColorTranslator.ToWin32(Color.FromArgb(27, 27, 27))
-            : DwmColorDefault;
+        // Системная полоса окрашивается в цвет шапки приложения (#17181B), а её заголовок скрывается:
+        // название и логотип GrafiX уже есть в самой шапке, поэтому две надписи друг под другом не нужны.
+        var headerColor = ColorTranslator.ToWin32(Color.FromArgb(23, 24, 27));
+        var captionColor = dark ? headerColor : DwmColorDefault;
+        var textColor = dark ? headerColor : DwmColorDefault;
+        var borderColor = dark ? headerColor : DwmColorDefault;
 
         DwmSetWindowAttribute(
             Handle,

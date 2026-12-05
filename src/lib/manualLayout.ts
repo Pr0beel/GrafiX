@@ -50,6 +50,8 @@ export function htmlToManualBlocks(html, pageIndex, includePlotterText = true) {
         ? `md-${layoutId}`
         : `${pageIndex}-${index}-${hash(blockHtml)}`,
       originPage: pageIndex,
+      // Порядок блока на исходной странице: из него берётся зерно случайности при замере и записи.
+      order: index,
       html: blockHtml,
       text,
       kind,
@@ -63,11 +65,6 @@ export function htmlToManualBlocks(html, pageIndex, includePlotterText = true) {
             : preview.slice(0, 42) || `Блок ${index + 1}`,
     };
   });
-}
-
-/** A block the author has placed by hand (or by a :::place directive) keeps its frame. */
-export function isPlacedBlock(block: any) {
-  return Boolean(block?.layout && (block.layout.dirty || block.defaultLayout));
 }
 
 export function createManualPages(pages, includePlotterText = true) {

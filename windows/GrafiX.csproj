@@ -10,7 +10,7 @@
     <AssemblyName>GrafiX</AssemblyName>
     <RootNamespace>OpenHand</RootNamespace>
     <!-- build-release.ps1 passes the version from package.json; this is the fallback. -->
-    <Version>0.7.1</Version>
+    <Version>0.8.0</Version>
     <Authors>Pr0beel</Authors>
     <Description>Нативная Windows-оболочка GrafiX для управления пишущим плоттером.</Description>
     <Product>GrafiX</Product>

@@ -1,16 +1,19 @@
+import { BUILTIN_GFONT_OPTIONS } from "../../plotter/gfont";
 import { STRUCTURE_CONTROLS } from "../../handwriting/structure";
 import { PAGE_SIZES } from "../../app/config";
 import { fonts } from "../../fonts";
 import FontPicker from "./controls/FontPicker";
 import RangeControl from "./controls/RangeControl";
+import ParamHint from "../plotter/ParamHint";
 import Toggle from "./controls/Toggle";
 import NaturalnessReport from "./NaturalnessReport";
 import { HANDWRITING_PROFILES } from "../../handwriting/profiles";
 import HandwritingSamples from "./HandwritingSamples";
-import { DOCUMENT_PRESETS } from "../../handwriting/documentPresets";
+import { SheetControls } from "../SheetControls";
 import { useId, useState } from "react";
 import Icon from "../Icon";
 import MenuButton from "../shell/MenuButton";
+import { Select } from "../../components/ui/Select";
 
 const TABS = [
   ["text", "Текст"],
@@ -30,8 +33,12 @@ function readTab(): SettingsTab {
 
 const PARAGRAPH_KEYS = ["paragraphIndent", "paragraphGap", "wordSpacing"];
 
+const PX_TO_MM = 25.4 / 96;
+
+/** Поле в миллиметрах: в настройках значение хранится в px, в интерфейсе — в мм. */
 function MarginField({ label, value, onChange }) {
   const id = useId();
+  const mm = Math.round(value * PX_TO_MM * 10) / 10;
   return (
     <div className="oh-field">
       <label htmlFor={id}>{label}</label>
@@ -39,16 +46,17 @@ function MarginField({ label, value, onChange }) {
         <input
           id={id}
           type="number"
-          inputMode="numeric"
+          inputMode="decimal"
           min={0}
-          max={220}
-          value={value}
+          max={60}
+          step={0.5}
+          value={mm}
           onChange={(event) => {
             const next = Number(event.target.value);
-            if (Number.isFinite(next)) onChange(Math.max(0, Math.min(220, Math.round(next))));
+            if (Number.isFinite(next)) onChange(Math.max(0, Math.min(220, Math.round(next / PX_TO_MM))));
           }}
         />
-        <em aria-hidden="true">px</em>
+        <em aria-hidden="true">мм</em>
       </span>
     </div>
   );
@@ -69,6 +77,7 @@ export default function SettingsPanel({
   selectPreset,
   savePreset,
   deletePreset,
+  renamePreset,
   exportSettings,
   importSettings,
   plotterWorkspace,
@@ -77,6 +86,8 @@ export default function SettingsPanel({
   applyHandwritingProfile,
   closeSettings,
   settingsCollapsed,
+  studio,
+  setStudio,
 }) {
   const tabsId = useId();
   const presetId = useId();
@@ -89,10 +100,11 @@ export default function SettingsPanel({
       /* Optional preference. */
     }
   };
-  const maxTextWidth = Math.max(
-    260,
-    metrics.width - Math.max(settings.marginLeft, settings.marginLeftEven) - 24,
-  );
+
+  const confirmReset = () => {
+    if (window.confirm("Вернуть все настройки документа (шрифт, лист, почерк, интервалы) к значениям по умолчанию? Текст документа не изменится."))
+      resetSettings();
+  };
 
   const structureControl = (control) => (
     <RangeControl
@@ -123,7 +135,7 @@ export default function SettingsPanel({
         <label className="oh-inline-label" htmlFor={presetId}>
           Пресет
         </label>
-        <select
+        <Select
           id={presetId}
           className="oh-select"
           value={activePreset}
@@ -133,15 +145,17 @@ export default function SettingsPanel({
           {Object.keys(presets).map((name) => (
             <option key={name}>{name}</option>
           ))}
-        </select>
+        </Select>
         <MenuButton
           iconOnly
           icon="more"
           label="Пресеты и файлы настроек"
           align="end"
           items={[
-            { label: "Сохранить как пресет…", onSelect: savePreset },
-            { label: "Удалить пресет", onSelect: deletePreset, disabled: !activePreset, danger: true },
+            { label: "Сохранить пресет…", onSelect: savePreset },
+            { label: "Переименовать пресет…", onSelect: renamePreset, disabled: !activePreset, hint: "Сначала выберите пресет" },
+            { label: "Сбросить все настройки…", onSelect: confirmReset, danger: true },
+            { label: "Удалить пресет…", onSelect: deletePreset, disabled: !activePreset, danger: true, hint: "Сначала выберите пресет" },
             { label: "Экспорт настроек в JSON", onSelect: exportSettings },
             { label: "Импорт настроек из JSON…", onSelect: importSettings },
           ]}
@@ -155,7 +169,7 @@ export default function SettingsPanel({
           <Icon name="close" />
         </button>
       </div>
-      <div className="oh-tabs" role="tablist" aria-label="Группы настроек">
+      <div className="oh-segmented settings-tabs" role="tablist" aria-label="Группы настроек">
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -163,6 +177,7 @@ export default function SettingsPanel({
             type="button"
             role="tab"
             aria-selected={tab === id}
+            aria-pressed={tab === id}
             aria-controls={`${tabsId}-panel`}
             onClick={() => chooseTab(id)}
           >
@@ -197,29 +212,13 @@ export default function SettingsPanel({
             <section className="oh-group">
               <h3 className="oh-group-title">Размер и строки</h3>
               <RangeControl
-                label="Размер шрифта"
-                value={settings.fontSize}
-                min={12}
-                max={64}
-                suffix=" px"
-                onChange={(value) => updateSetting("fontSize", value)}
-              />
-              <RangeControl
-                label="Расстояние между строками"
-                value={settings.lineHeight}
-                min={1}
-                max={2.5}
-                step={0.01}
-                suffix="×"
-                onChange={(value) => updateSetting("lineHeight", value)}
-              />
-              <RangeControl
-                label="Ширина текста"
-                value={Math.min(settings.textWidth, maxTextWidth)}
-                min={220}
-                max={maxTextWidth}
-                suffix=" px"
-                onChange={(value) => updateSetting("textWidth", value)}
+                label="Высота букв"
+                value={Math.round(settings.fontSize * PX_TO_MM * 10) / 10}
+                min={Math.round(12 * PX_TO_MM * 10) / 10}
+                max={Math.round(64 * PX_TO_MM * 10) / 10}
+                step={0.1}
+                suffix=" мм"
+                onChange={(value) => updateSetting("fontSize", Math.max(12, Math.min(64, Math.round(value / PX_TO_MM))))}
               />
               {settings.fontType !== "plotter" && (
                 <RangeControl
@@ -240,29 +239,6 @@ export default function SettingsPanel({
                 <small>Убирает лишние пустые строки. Несколько заданий размещаются на одной странице, если хватает места; заголовок остаётся с началом решения.</small>
               </Toggle>
             </section>
-            <section className="oh-group">
-              <label className="oh-group-title" htmlFor={`${tabsId}-template`}>Шаблон оформления</label>
-              <select
-                id={`${tabsId}-template`}
-                className="oh-select"
-                value=""
-                onChange={(event) => {
-                  const preset = DOCUMENT_PRESETS.find((item) => item.id === event.target.value);
-                  if (preset)
-                    Object.entries(preset.settings).forEach(([key, value]) => updateSetting(key, value));
-                }}
-              >
-                <option value="" disabled>
-                  Применить шаблон…
-                </option>
-                {DOCUMENT_PRESETS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label} — {preset.description.toLowerCase().replace(/\.$/, "")}
-                  </option>
-                ))}
-              </select>
-              <p className="oh-note">Меняет размер, интервалы и отступы. Шрифт и почерк остаются.</p>
-            </section>
           </>
         )}
         {tab === "sheet" && (
@@ -270,7 +246,7 @@ export default function SettingsPanel({
             <section className="oh-group">
               <h3 className="oh-group-title">Формат</h3>
               <div className="page-format-row oh-format-row">
-                <select
+                <Select
                   className="oh-select"
                   value={settings.pageSize}
                   onChange={(event) => updatePageSize(event.target.value)}
@@ -281,7 +257,7 @@ export default function SettingsPanel({
                       {page.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <div className="oh-segmented" role="group" aria-label="Ориентация">
                   <button
                     type="button"
@@ -301,13 +277,26 @@ export default function SettingsPanel({
               </div>
             </section>
             <section className="oh-group">
-              <h3 className="oh-group-title">Поля</h3>
+              <h3 className="oh-group-title">Поля листа (мм)</h3>
               <div className="oh-field-grid">
                 <MarginField label="Сверху" value={settings.marginTop} onChange={(value) => updateSetting("marginTop", value)} />
                 <MarginField label="Снизу" value={settings.marginBottom} onChange={(value) => updateSetting("marginBottom", value)} />
                 <MarginField label={settings.pageSize === "NotebookSpread" ? "От внешнего края" : "Слева"} value={settings.marginLeft} onChange={(value) => updateSetting("marginLeft", value)} />
+                {settings.pageSize !== "NotebookSpread" && <MarginField label="Справа" value={settings.marginRight ?? 38} onChange={(value) => updateSetting("marginRight", value)} />}
                 {settings.pageSize !== "NotebookSpread" && <MarginField label="Слева на чётных" value={settings.marginLeftEven} onChange={(value) => updateSetting("marginLeftEven", value)} />}
               </div>
+            </section>
+            <section className="oh-group">
+              <h3 className="oh-group-title">Раскладка</h3>
+              <SheetControls
+                settings={studio}
+                onChange={setStudio}
+                minLineStepMm={settings.fontSize * 0.8 * PX_TO_MM}
+                grid={{
+                  lineHeightMm: Math.round(settings.fontSize * settings.lineHeight * PX_TO_MM * 10) / 10,
+                  onLineHeightMm: (mm) => updateSetting("lineHeight", Math.max(0.8, Math.min(2.5, Math.round((mm / PX_TO_MM / settings.fontSize) * 100) / 100))),
+                }}
+              />
             </section>
             <section className="oh-group">
               <h3 className="oh-group-title">Бумага</h3>
@@ -319,7 +308,7 @@ export default function SettingsPanel({
           <>
             <section className="oh-group">
               <label className="oh-group-title" htmlFor={`${tabsId}-profile`}>Профиль автора</label>
-              <select
+              <Select
                 id={`${tabsId}-profile`}
                 className="oh-select"
                 value={settings.handwritingProfile}
@@ -331,20 +320,32 @@ export default function SettingsPanel({
                     {profile.label}
                   </option>
                 ))}
-              </select>
-              <p className="oh-note">
-                {HANDWRITING_PROFILES[settings.handwritingProfile]?.description ||
-                  HANDWRITING_PROFILES.personal.description}
-              </p>
+              </Select>
             </section>
             <section className="oh-group">
               <h3 className="oh-group-title">Основное</h3>
               <Toggle
                 checked={settings.trueHandwriting}
                 onChange={(value) => updateSetting("trueHandwriting", value)}
-                label="Настоящий почерк"
+                label="Живой почерк"
               />
               {settings.trueHandwriting && (
+                <>
+                  <RangeControl label="Наклон" value={settings.authorSlant} min={-12} max={16} step={0.5} suffix="°"
+                    onChange={(value) => updateSetting("authorSlant", value)} />
+                  <RangeControl label="Ширина букв" value={settings.authorWidth} min={82} max={118} suffix="%"
+                    onChange={(value) => updateSetting("authorWidth", value)} />
+                  <RangeControl label="Волна строки" value={settings.authorBaseline} min={0} max={100} suffix="%"
+                    onChange={(value) => updateSetting("authorBaseline", value)} />
+                  <RangeControl label="Неровность" value={settings.authorRhythm} min={0} max={100} suffix="%"
+                    onChange={(value) => updateSetting("authorRhythm", value)} />
+                </>
+              )}
+            </section>
+            <details className="oh-disclosure oh-fine-tuning">
+              <summary>Тонкая настройка</summary>
+              {settings.trueHandwriting && (
+                <section className="oh-group">
                 <RangeControl
                   label="Автоварианты формы букв"
                   value={settings.glyphVariation}
@@ -354,26 +355,7 @@ export default function SettingsPanel({
                   onChange={(value) => updateSetting("glyphVariation", value)}
                   hint="У GFont меняется геометрия петель, дуг и хвостов, а также пропорции букв. Варианты создаются автоматически из вашего начертания и сохраняются в траектории задания."
                 />
-              )}
-              {settings.trueHandwriting && (
-                <>
-                  <RangeControl
-                    label="Наклон автора"
-                    value={settings.authorSlant}
-                    min={-12}
-                    max={16}
-                    step={0.5}
-                    suffix="°"
-                    onChange={(value) => updateSetting("authorSlant", value)}
-                  />
-                  <RangeControl
-                    label="Ширина букв автора"
-                    value={settings.authorWidth}
-                    min={82}
-                    max={118}
-                    suffix="%"
-                    onChange={(value) => updateSetting("authorWidth", value)}
-                  />
+
                   <RangeControl
                     label="Связность"
                     value={settings.connectionStrength}
@@ -383,83 +365,13 @@ export default function SettingsPanel({
                     onChange={(value) => updateSetting("connectionStrength", value)}
                     hint="Частота контекстных соединений между соседними буквами."
                   />
-                  <RangeControl
-                    label="Живой ритм"
-                    value={settings.authorRhythm}
-                    min={0}
-                    max={100}
-                    suffix="%"
-                    onChange={(value) => updateSetting("authorRhythm", value)}
-                    hint="Слегка меняет наклон и движение строки внутри слов, сохраняя форму букв."
-                  />
-                </>
+
+                </section>
               )}
-              {/* Fonts and the random seed change the whole page, so they live
-                  with the main handwriting settings. */}
-              <RangeControl
-                label="Смешивание шрифтов"
-                value={settings.fontRandomization}
-                min={0}
-                max={100}
-                suffix="%"
-                onChange={(value) => updateSetting("fontRandomization", value)}
-                hint="Вероятность замены шрифта слова. 0 — только выбранный шрифт."
-              />
-              {settings.fontRandomization > 0 && (
-                <div className="font-pool oh-font-pool">
-                  <span className="oh-note">Шрифты в смешивании · {settings.fontPool?.length || 0}</span>
-                  <div>
-                    {fonts.map((font) => (
-                      <label key={font.family}>
-                        <input
-                          type="checkbox"
-                          checked={settings.fontPool?.includes(font.family) || false}
-                          onChange={() => togglePoolFont(font.family)}
-                        />
-                        <span style={{ fontFamily: `'${font.family}'` }}>
-                          {font.name}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <label className="field seed-field">
-                <span>Зерно случайности</span>
-                <span>
-                  <input
-                    type="number"
-                    value={settings.seed}
-                    onChange={(event) =>
-                      updateSetting("seed", Number(event.target.value))
-                    }
-                  />
-                  <button
-                    type="button"
-                    aria-label="Создать новое зерно случайности"
-                    title="Создать новое зерно случайности"
-                    onClick={() =>
-                      updateSetting("seed", Math.floor(Math.random() * 999999))
-                    }
-                  >
-                    ↻
-                  </button>
-                </span>
-              </label>
-            </section>
               {settings.trueHandwriting && (
                 <section className="oh-group">
                   <h3 className="oh-group-title">Слова и строки</h3>
                   {wordControls.map(structureControl)}
-                  <RangeControl
-                    label="Колебание строки"
-                    value={settings.authorBaseline}
-                    min={0}
-                    max={100}
-                    suffix="%"
-                    hint="Плавный ход строки без резких скачков отдельных букв."
-                    onChange={(value) => updateSetting("authorBaseline", value)}
-                  />
                   {settings.fontType === "plotter" && <RangeControl
                     label="Живые строки"
                     value={settings.lineLife ?? 0}
@@ -471,84 +383,6 @@ export default function SettingsPanel({
                   />}
                 </section>
               )}
-              <section className="oh-group">
-                  <h3 className="oh-group-title">Случайные отклонения</h3>
-                <RangeControl
-                  label="Наклон слов"
-                  value={settings.maxWordTilt}
-                  min={0}
-                  max={12}
-                  step={0.1}
-                  suffix="°"
-                  onChange={(value) => updateSetting("maxWordTilt", value)}
-                  hint="0 — без случайного наклона."
-                />
-                <RangeControl
-                  label="Случайное направление"
-                  value={settings.directionChance}
-                  min={0}
-                  max={100}
-                  suffix="%"
-                  onChange={(value) => updateSetting("directionChance", value)}
-                  hint="Вероятность смены направления. 0 — без случайной смены знака."
-                />
-                <RangeControl
-                  label="Высота подъёма"
-                  value={settings.maxLift}
-                  min={0}
-                  max={12}
-                  step={0.1}
-                  suffix=" px"
-                  onChange={(value) => updateSetting("maxLift", value)}
-                  hint="0 — без смещения слов вверх и вниз."
-                />
-                <RangeControl
-                  label="Расстояние между буквами"
-                  value={settings.maxLetterSpacing}
-                  min={0}
-                  max={4}
-                  step={0.05}
-                  suffix=" px"
-                  onChange={(value) => updateSetting("maxLetterSpacing", value)}
-                  hint="0 — обычные интервалы между буквами."
-                />
-                <RangeControl
-                  label="Съезд линий"
-                  value={settings.maxLineDrift}
-                  min={0}
-                  max={8}
-                  step={0.1}
-                  suffix=" px"
-                  onChange={(value) => updateSetting("maxLineDrift", value)}
-                  hint="0 — линии не съезжают."
-                />
-                <RangeControl
-                  label="Отступ линии"
-                  value={settings.maxLineIndent}
-                  min={0}
-                  max={80}
-                  suffix=" px"
-                  onChange={(value) => updateSetting("maxLineIndent", value)}
-                  hint="0 — без случайного отступа."
-                />
-                <RangeControl
-                  label="Частота слов"
-                  value={settings.wordFrequency}
-                  min={0}
-                  max={20}
-                  onChange={(value) => updateSetting("wordFrequency", value)}
-                  hint="0–1 — каждое слово; чем больше значение, тем реже применяются эффекты."
-                />
-                <RangeControl
-                  label="Частота букв"
-                  value={settings.letterFrequency}
-                  min={0}
-                  max={100}
-                  suffix="%"
-                  onChange={(value) => updateSetting("letterFrequency", value)}
-                  hint="Чем меньше значение, тем реже меняется интервал."
-                />
-              </section>
               {settings.trueHandwriting && (
                 <section className="oh-group">
                   <h3 className="oh-group-title">Перо и чернила</h3>
@@ -582,26 +416,31 @@ export default function SettingsPanel({
                     onChange={(value) => updateSetting("pressureVariation", value)}
                     hint="Слегка меняет толщину предпросмотра и усилие пера между штрихами."
                   />
-                  <RangeControl
-                    label="Редкие исправления"
-                    value={settings.correctionChance}
-                    min={0}
-                    max={5}
-                    step={0.1}
-                    suffix="%"
-                    onChange={(value) => updateSetting("correctionChance", value)}
-                    hint="Вероятность естественного зачёркивания слова."
-                  />
+                  <details className="oh-disclosure oh-nested-disclosure">
+                    <summary>Помарки и зачёркивания</summary>
+                    <RangeControl
+                      label="Частота зачёркиваний"
+                      value={settings.correctionChance}
+                      min={0}
+                      max={5}
+                      step={0.1}
+                      suffix="%"
+                      onChange={(value) => updateSetting("correctionChance", value)}
+                      hint="Вероятность естественного зачёркивания слова. Тип зачёркивания выбирается автоматически."
+                    />
+                  </details>
                 </section>
               )}
               {settings.trueHandwriting && (
                 <section className="oh-group">
                   <h3 className="oh-group-title">Усталость к концу страницы</h3>
-                  <Toggle
-                    checked={settings.fatigueEnabled}
-                    onChange={(value) => updateSetting("fatigueEnabled", value)}
-                    label="Изменение письма по странице"
-                  />
+                  <ParamHint kind="fatigue">
+                    <Toggle
+                      checked={settings.fatigueEnabled}
+                      onChange={(value) => updateSetting("fatigueEnabled", value)}
+                      label="Изменение письма по странице"
+                    />
+                  </ParamHint>
                   {settings.fatigueEnabled && (
                     <RangeControl
                       label="Выраженность изменения"
@@ -642,14 +481,104 @@ export default function SettingsPanel({
                   )}
                 </section>
               )}
+              <section className="oh-group">
+                <h3 className="oh-group-title">Шрифты и зерно</h3>
+                <ParamHint kind="mix">
+                  <Toggle
+                    checked={Boolean(settings.fontMixEnabled)}
+                    onChange={(value) => {
+                      updateSetting("fontMixEnabled", value);
+                      if (value && !settings.fontRandomization) updateSetting("fontRandomization", 35);
+                    }}
+                    label="Смешивание шрифтов"
+                  >
+                    <small>
+                      {settings.fontType === "plotter"
+                        ? "К выбранному .gfont подмешиваются начертания отмеченных шрифтов: буквы в предпросмотре и в задании меняются на их формы."
+                        : "У слов случайно меняется шрифт из отмеченных."}
+                    </small>
+                    <RangeControl
+                      label="Доля замены"
+                      value={settings.fontRandomization}
+                      min={0}
+                      max={100}
+                      suffix="%"
+                      onChange={(value) => updateSetting("fontRandomization", value)}
+                      hint="Вероятность замены. 0 — только выбранный шрифт."
+                    />
+                    <div className="font-pool oh-font-pool">
+                      <span className="oh-note">
+                        Шрифты в смешивании · {settings.fontType === "plotter" ? settings.plotterFontPool?.length || 0 : settings.fontPool?.length || 0}
+                      </span>
+                      <div>
+                        {settings.fontType === "plotter"
+                          ? BUILTIN_GFONT_OPTIONS.filter((option) => option.id !== settings.plotterFontId).map((option) => (
+                              <label key={option.id}>
+                                <input
+                                  type="checkbox"
+                                  checked={settings.plotterFontPool?.includes(option.id) || false}
+                                  onChange={() =>
+                                    updateSetting(
+                                      "plotterFontPool",
+                                      settings.plotterFontPool?.includes(option.id)
+                                        ? settings.plotterFontPool.filter((item) => item !== option.id)
+                                        : [...(settings.plotterFontPool || []), option.id],
+                                    )
+                                  }
+                                />
+                                <span className="plotter-font-name">{option.label}</span>
+                              </label>
+                            ))
+                          : fonts.map((font) => (
+                              <label key={font.family}>
+                                <input
+                                  type="checkbox"
+                                  checked={settings.fontPool?.includes(font.family) || false}
+                                  onChange={() => togglePoolFont(font.family)}
+                                />
+                                <span style={{ fontFamily: `'${font.family}'` }}>{font.name}</span>
+                              </label>
+                            ))}
+                      </div>
+                    </div>
+                  </Toggle>
+                </ParamHint>
+                <label className="field seed-field">
+                  <span>Зерно случайности</span>
+                  <span>
+                    <input
+                      type="number"
+                      value={settings.seed}
+                      onChange={(event) =>
+                        updateSetting("seed", Number(event.target.value))
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label="Создать новое зерно случайности"
+                      title="Создать новое зерно случайности"
+                      onClick={() =>
+                        updateSetting("seed", Math.floor(Math.random() * 999999))
+                      }
+                    >
+                      ↻
+                    </button>
+                  </span>
+                </label>
+              </section>
+            </details>
           </>
         )}
-      </div>
-      <div className="oh-inspector-footer">
-        <button className="oh-button is-quiet" type="button" onClick={resetSettings}>
-          <Icon name="reset" />
-          <span>Сбросить настройки</span>
-        </button>
+        <section className="settings-reset">
+          <div>
+            <strong>Сброс настроек</strong>
+            <small>Вернёт шрифт, лист, интервалы и параметры почерка к значениям по умолчанию. Текст документа и пресеты не затрагиваются.</small>
+          </div>
+          <button className="oh-button is-danger-outline" type="button" onClick={confirmReset}>
+            <Icon name="reset" />
+            <span>Сбросить настройки документа</span>
+          </button>
+        </section>
       </div>
     </aside>
   );

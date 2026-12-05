@@ -1,5 +1,6 @@
+import EditorMirror from "./EditorMirror";
 import DOMPurify from "dompurify";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon";
 import MenuButton from "../shell/MenuButton";
@@ -266,6 +267,7 @@ export default function EditorPanel({
 }: EditorPanelProps) {
   const [helpOpen, setHelpOpen] = useState(false);
   const expandedRef = useRef(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
   const svgInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const tableInputRef = useRef(null);
@@ -377,6 +379,14 @@ export default function EditorPanel({
     }
   };
 
+  /** Строка, которую рукописью напишет сам лист/плоттер: откуда взято добавленное изображение. */
+  const imageCaption = (file: File) => {
+    // Браузер и WebView скрывают полный путь; если оболочка его сообщила, используем его, иначе — имя файла.
+    const fullPath = (file as File & { path?: string }).path;
+    const place = fullPath || file.name;
+    return `Вот добавленное изображение ${fullPath ? "по пути" : "из файла"} ${place}`;
+  };
+
   const importSvg = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -388,7 +398,7 @@ export default function EditorPanel({
       const target = expanded ? expandedRef.current : textareaRef.current;
       const start = target?.selectionStart ?? activeSource.length;
       const end = target?.selectionEnd ?? start;
-      const block = `\n\n<figure class="imported-svg">\n${svg}\n</figure>\n\n`;
+      const block = `\n\n${imageCaption(file)}\n\n<figure class="imported-svg">\n${svg}\n</figure>\n\n`;
       setActiveSource(
         `${activeSource.slice(0, start)}${block}${activeSource.slice(end)}`,
       );
@@ -423,7 +433,7 @@ export default function EditorPanel({
     try {
       const svg = cleanSvg(await vectorizeDrawingPhotoToSvg(file));
       insertAtCursor(
-        `\n\n<figure class="imported-svg vectorized-image">\n${svg}\n</figure>\n\n`,
+        `\n\n${imageCaption(file)}\n\n<figure class="imported-svg vectorized-image">\n${svg}\n</figure>\n\n`,
       );
     } catch (error) {
       window.alert(error instanceof Error ? error.message : String(error));
@@ -467,106 +477,112 @@ export default function EditorPanel({
 
   return (
     <section className="editor-panel panel" inert={locked}>
-      <div className="oh-toolbar editor-toolbar">
-        <div
-          className="oh-segmented"
-          role="tablist"
-          aria-label="Формат исходника"
-        >
+      <div className="editor-surface">
+        <EditorMirror ref={mirrorRef} value={activeSource} mode={sourceMode === "tex" ? "tex" : "markdown"} />
+        <textarea
+          ref={textareaRef}
+          className="markdown-editor"
+          value={activeSource}
+          spellCheck={sourceMode === "markdown"}
+          onChange={(event) => setActiveSource(event.target.value)}
+          onKeyDown={handleEditorKeyDown}
+          onScroll={(event) => {
+            if (mirrorRef.current) mirrorRef.current.style.transform = `translateY(${-event.currentTarget.scrollTop}px)`;
+          }}
+          aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
+        />
+      </div>
+      <footer className="oh-statusbar editor-footer is-stacked">
+        <div className="editor-footer-row">
+          <div
+            className="oh-segmented"
+            role="tablist"
+            aria-label="Формат исходника"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceMode === "markdown"}
+              onClick={() => setSourceMode("markdown")}
+            >
+              Markdown
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceMode === "tex"}
+              onClick={() => setSourceMode("tex")}
+            >
+              LaTeX
+            </button>
+          </div>
+          <span className="editor-count">
+            {plural(wordCount, "слово", "слова", "слов")} ·{" "}
+            {plural(characterCount, "символ", "символа", "символов")}
+          </span>
+        </div>
+        <div className="editor-footer-row editor-footer-actions" role="toolbar" aria-label="Действия с файлом">
           <button
             type="button"
-            role="tab"
-            aria-selected={sourceMode === "markdown"}
-            onClick={() => setSourceMode("markdown")}
+            className="oh-button is-quiet"
+            onClick={openSource}
+            title="Открыть файл"
           >
-            Markdown
+            <Icon name="folder-open" />
+            <span>Открыть файл</span>
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={sourceMode === "tex"}
-            onClick={() => setSourceMode("tex")}
+            className="oh-button is-quiet"
+            onClick={downloadSource}
+            title="Сохранить файл · ⌘S"
           >
-            LaTeX
+            <Icon name="download" />
+            <span>Сохранить</span>
+          </button>
+          {sourceMode === "markdown" && (
+            <MenuButton
+              label="Вставить изображение, таблицу или чертёж"
+              icon="plus"
+              iconOnly
+              align="start"
+              items={[
+                { label: "Таблицу XLSX, CSV или TSV", onSelect: () => tableInputRef.current?.click() },
+                { label: "Изображение на лист (JPG, PNG, WebP)…", onSelect: () => imageInputRef.current?.click() },
+                { label: "Чертёж DXF", onSelect: () => dxfInputRef.current?.click() },
+                { label: "Изображение SVG", onSelect: () => svgInputRef.current?.click() },
+              ]}
+            />
+          )}
+          <button
+            type="button"
+            className="oh-button is-quiet"
+            onClick={() => setExpanded(true)}
+            title="Открыть большой редактор"
+          >
+            <Icon name="window-expand" />
+            <span>Большой редактор</span>
+          </button>
+          <button
+            type="button"
+            className="oh-button is-quiet"
+            onClick={() => {
+              setExpanded(true);
+              setHelpOpen(true);
+            }}
+          >
+            <Icon name="help" />
+            <span>Синтаксис</span>
+          </button>
+          <button
+            type="button"
+            className="oh-button is-quiet editor-preview-button"
+            onClick={showPreview}
+            aria-label="Перейти к предпросмотру листа"
+          >
+            К листу
           </button>
         </div>
-        <span className="oh-spacer" />
-        <button
-          type="button"
-          className="oh-icon-button"
-          onClick={openSource}
-          aria-label="Открыть файл"
-          title="Открыть файл"
-        >
-          <Icon name="folder-open" />
-        </button>
-        <button
-          type="button"
-          className="oh-icon-button"
-          onClick={downloadSource}
-          aria-label="Сохранить файл"
-          title="Сохранить файл · ⌘S"
-        >
-          <Icon name="download" />
-        </button>
-        {sourceMode === "markdown" && (
-          <MenuButton
-            label="Вставить таблицу, фото или чертёж"
-            icon="plus"
-            iconOnly
-            align="end"
-            items={[
-              { label: "Таблицу XLSX, CSV или TSV", onSelect: () => tableInputRef.current?.click() },
-              { label: "Фото как рисунок", onSelect: () => imageInputRef.current?.click() },
-              { label: "Чертёж DXF", onSelect: () => dxfInputRef.current?.click() },
-              { label: "Изображение SVG", onSelect: () => svgInputRef.current?.click() },
-            ]}
-          />
-        )}
-        <button
-          type="button"
-          className="oh-icon-button"
-          onClick={() => setExpanded(true)}
-          aria-label="Открыть большой редактор"
-          title="Открыть большой редактор"
-        >
-          <Icon name="window-expand" />
-        </button>
-        <button
-          type="button"
-          className="oh-button is-quiet editor-preview-button"
-          onClick={showPreview}
-          aria-label="Перейти к предпросмотру листа"
-        >
-          К листу
-        </button>
-      </div>
-      <textarea
-        ref={textareaRef}
-        className="markdown-editor"
-        value={activeSource}
-        spellCheck={sourceMode === "markdown"}
-        onChange={(event) => setActiveSource(event.target.value)}
-        onKeyDown={handleEditorKeyDown}
-        aria-label={sourceMode === "tex" ? "Редактор TeX" : "Редактор Markdown"}
-      />
-      <footer className="oh-statusbar editor-footer">
-        <span>
-          {plural(wordCount, "слово", "слова", "слов")} ·{" "}
-          {plural(characterCount, "символ", "символа", "символов")}
-        </span>
-        <span className="oh-spacer" />
-        <button
-          type="button"
-          className="oh-link-button"
-          onClick={() => {
-            setExpanded(true);
-            setHelpOpen(true);
-          }}
-        >
-          <Icon name="help" />
-          Синтаксис
-        </button>
       </footer>
       {expanded &&
         createPortal(
@@ -591,7 +607,7 @@ export default function EditorPanel({
                 </div>
                 <div className="expanded-editor-header-actions">
                   <div
-                    className="source-tabs"
+                    className="oh-segmented source-tabs"
                     role="tablist"
                     aria-label="Формат большого редактора"
                   >
@@ -599,7 +615,7 @@ export default function EditorPanel({
                       type="button"
                       role="tab"
                       aria-selected={sourceMode === "markdown"}
-                      className={sourceMode === "markdown" ? "active" : ""}
+                      aria-pressed={sourceMode === "markdown"}
                       onClick={() => setSourceMode("markdown")}
                     >
                       Markdown
@@ -608,7 +624,7 @@ export default function EditorPanel({
                       type="button"
                       role="tab"
                       aria-selected={sourceMode === "tex"}
-                      className={sourceMode === "tex" ? "active" : ""}
+                      aria-pressed={sourceMode === "tex"}
                       onClick={() => setSourceMode("tex")}
                     >
                       TeX
@@ -632,17 +648,21 @@ export default function EditorPanel({
                   aria-label="Форматирование"
                 >
                   {(sourceMode === "tex" ? TEX_TOOLS : MARKDOWN_TOOLS).map(
-                    (tool) => (
-                      <button
-                        key={tool.title}
-                        type="button"
-                        className={tool.className || ""}
-                        onClick={() => updateSelection(tool)}
-                        title={tool.title}
-                        aria-label={tool.title}
-                      >
-                        {tool.label}
-                      </button>
+                    (tool, index) => (
+                      <Fragment key={tool.title}>
+                        {(sourceMode === "tex" ? [1, 4] : [2, 6, 11]).includes(index) && (
+                          <span className="editor-tool-sep" aria-hidden="true" />
+                        )}
+                        <button
+                          type="button"
+                          className={tool.className || ""}
+                          onClick={() => updateSelection(tool)}
+                          title={tool.title}
+                          aria-label={tool.title}
+                        >
+                          {tool.label}
+                        </button>
+                      </Fragment>
                     ),
                   )}
                 </div>

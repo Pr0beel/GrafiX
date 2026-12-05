@@ -1,7 +1,7 @@
 #define AppName "GrafiX"
 ; build-release.ps1 passes /DAppVersion from package.json.
 #ifndef AppVersion
-#define AppVersion "0.7.1"
+#define AppVersion "0.8.0"
 #endif
 #define AppPublisher "Pr0beel"
 #define AppExecutable "GrafiX.exe"

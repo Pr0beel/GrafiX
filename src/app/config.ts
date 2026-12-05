@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   writingStartPositions: {} as Record<string, number>,
   marginLeft: 76,
   marginLeftEven: 94,
+  marginRight: 38,
   marginBottom: 0,
   textRotation: 0,
   pageColor: "#fffdf8",
@@ -46,6 +47,10 @@ export const DEFAULT_SETTINGS = {
   seed: 31847,
   zoom: 72,
   fontPool: defaultFontPool,
+  /** Смешивание шрифтов включено: у экранных шрифтов — замена шрифта слова, у GFont — смесь начертаний. */
+  fontMixEnabled: false,
+  /** Идентификаторы встроенных GFont, начертания которых подмешиваются к выбранному. */
+  plotterFontPool: [] as string[],
   ...DEFAULT_HANDWRITING_SETTINGS,
 };
 
@@ -155,6 +160,13 @@ export function normalizeSettings(
   ) {
     settings.fontRandomization = incoming.randomFonts ? 100 : 0;
   }
+
+  // Выключатель смешивания: у прежних настроек он был включён, если доля смешивания больше нуля.
+  if (typeof incoming.fontMixEnabled !== "boolean")
+    settings.fontMixEnabled = Number(settings.fontRandomization) > 0;
+  settings.plotterFontPool = Array.isArray(incoming.plotterFontPool)
+    ? [...new Set(incoming.plotterFontPool.filter((id) => typeof id === "string" && id.length < 80))].slice(0, 12)
+    : [];
 
   LEGACY_EFFECTS.forEach(([legacyToggle, valueKey]) => {
     if (Object.hasOwn(incoming, legacyToggle) && !incoming[legacyToggle])

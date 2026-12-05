@@ -1,0 +1,1324 @@
+/* ==========================================================================
+   Единая дизайн-система интерфейса (подключается последней).
+   Один выпадающий список, один сегментный переключатель, три вида кнопок,
+   читаемый текст, цельные экраны. Без градиентов, без внешних ресурсов.
+   ========================================================================== */
+
+/* ---- Читаемость: подписи, подсказки и строки статистики светлее ---------- */
+:root:root,
+:root:root.theme-dark {
+  --text-secondary: #b4b8c2;
+  --text-muted: #969ba6;
+  --muted: #b4b8c2;
+}
+:root:root :is(.oh-statusbar, .oh-statusbar span, .oh-note, .plotter-profile-meta, .device-hint, .device-number-label small, .toggle-block small, .field > span:not(.plotter-caption), .oh-field > label, .oh-group-title small) {
+  color: var(--text-secondary);
+}
+:root:root .oh-statusbar {
+  font-size: 12.5px;
+}
+
+/* ---- Выпадающий список ----------------------------------------------------- */
+:root:root .oh-select.oh-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: left;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root:root .oh-select.oh-select-trigger:hover:not(:disabled),
+:root:root .oh-select.oh-select-trigger.is-open {
+  background: var(--bg-elevated);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+:root:root .oh-select.oh-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:root:root .oh-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:root .oh-select-caret {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  transition: transform 0.12s var(--ease);
+}
+:root:root .oh-select.is-open .oh-select-caret {
+  transform: rotate(180deg);
+}
+:root:root .oh-select.oh-select-trigger.is-compact {
+  width: auto;
+}
+:root:root .plotter-profile-row > .oh-select,
+:root:root .device-apply-row > .oh-select {
+  flex: 1 1 auto;
+}
+:root:root .oh-select-menu {
+  position: fixed;
+  z-index: 3000;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+:root:root .oh-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+:root:root .oh-select-option.is-active {
+  background: rgba(255, 255, 255, 0.08);
+}
+:root:root .oh-select-option.is-selected {
+  color: #9bbcff;
+}
+:root:root .oh-select-option[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+:root:root .oh-select-option svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
+/* ---- Сегментный переключатель — единственный вид внутренних вкладок ------- */
+:root:root .oh-segmented.settings-tabs,
+:root:root .oh-segmented.device-subtabs {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+:root:root .oh-segmented.settings-tabs {
+  display: grid;
+  margin: 8px 12px;
+}
+:root:root .oh-segmented > button {
+  white-space: nowrap;
+}
+
+/* ---- Кнопки: акцент — одно главное действие; остальное — нейтральное ------- */
+:root:root .oh-button.is-primary,
+:root:root .recording-footer > .oh-button.is-primary,
+:root:root .oh-button.is-primary:hover:not(:disabled),
+:root:root .recording-footer > .oh-button.is-primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-ink);
+  color: #fff;
+}
+:root:root .oh-button.is-primary:hover:not(:disabled) {
+  background: #5b92f8;
+}
+:root:root .oh-button:not(.is-primary):not(.is-quiet):not(.is-danger):not(.is-danger-outline):not(.is-danger-outline) {
+  border: 1px solid var(--border-hover);
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+:root:root .oh-button:not(.is-primary):not(.is-quiet):not(.is-danger):hover:not(:disabled) {
+  background: var(--bg-elevated);
+}
+:root:root .oh-button.is-danger-outline {
+  border: 1px solid rgba(217, 68, 68, 0.55);
+  background: transparent;
+  color: #ff9a9a;
+}
+:root:root .oh-button.is-danger-outline:hover:not(:disabled) {
+  background: rgba(217, 68, 68, 0.16);
+}
+:root:root .oh-button:disabled,
+:root:root .oh-icon-button:disabled,
+:root:root [data-plotter-motion]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+:root:root .device-diagnostics-save {
+  width: auto;
+  justify-self: start;
+  align-self: flex-start;
+  flex: 0 0 auto;
+}
+:root:root .device-diagnostics {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+:root:root .device-diagnostics > :is(.device-diagnostics-info, .device-subsection, p, pre) {
+  justify-self: stretch;
+}
+
+/* ---- Шапка: действия документа отделены от системных кнопок -------------- */
+:root:root .oh-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+:root:root .oh-header-divider {
+  height: 22px;
+  margin: 0 6px;
+}
+
+/* ---- Экран «Плоттер» ------------------------------------------------------- */
+:root:root .device-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+:root:root .device-autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .device-autosave::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4cc07a;
+}
+:root:root .device-autosave.is-saving::before {
+  background: #e0b35a;
+}
+:root:root .device-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+:root:root .device-card-head > h2 {
+  margin: 0;
+}
+:root:root .device-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .device-status-pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-idle, #77746c);
+}
+:root:root .device-status-pill.is-on {
+  color: #8be0ad;
+}
+:root:root .device-status-pill.is-on::before {
+  background: #4cc07a;
+}
+:root:root .device-status-pill.is-busy::before {
+  background: #e0b35a;
+}
+:root:root .device-action-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+:root:root .device-action-row > .oh-button {
+  min-height: 36px;
+  padding-inline: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  justify-content: center;
+}
+:root:root .device-apply-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+:root:root .device-apply-row > .oh-button {
+  flex: 0 0 auto;
+}
+:root:root .integrated-plotter-settings textarea,
+:root:root .device-page textarea {
+  resize: none;
+}
+
+/* Параметры: одна колонка комфортной ширины + оглавление слева */
+:root:root .device-params {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 720px);
+  gap: 32px;
+  justify-content: center;
+  align-items: start;
+  padding-bottom: 48px;
+}
+:root:root .device-toc {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 2px;
+}
+:root:root .device-toc a {
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-decoration: none;
+}
+:root:root .device-toc a:hover {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+:root:root .device-params-col,
+:root:root .device-fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:root:root .device-params-col > .device-card,
+:root:root .device-fieldset > .device-card {
+  scroll-margin-top: 12px;
+}
+:root:root .device-page .toggle-block > .toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  :root:root .device-params {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root:root .device-toc {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+/* Калибровка */
+:root:root .device-cols-single {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+:root:root .device-page .device-card.device-calibrate-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 10px;
+}
+:root:root .device-page .device-calibrate-bar > div > h2 {
+  margin: 0 0 2px;
+}
+:root:root .pen-grid-wrap {
+  display: grid;
+  gap: 8px;
+}
+:root:root .pen-grid-axis-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+:root:root .pen-grid {
+  display: grid;
+  gap: 6px;
+  align-items: stretch;
+}
+:root:root .pen-grid-corner {
+  align-self: end;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+:root:root .pen-grid-head {
+  align-self: center;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+:root:root .pen-grid-head.is-row {
+  text-align: right;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+:root:root .pen-grid-cell {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1px;
+  min-height: 54px;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+:root:root .pen-grid-cell strong {
+  font-size: 16px;
+}
+:root:root .pen-grid-cell small {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+:root:root .pen-grid-cell:hover {
+  background: var(--bg-elevated);
+}
+:root:root .pen-grid-cell.is-selected {
+  border-color: var(--accent-ink);
+  background: rgba(59, 123, 246, 0.18);
+}
+:root:root .pen-calibration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:root:root .pen-calibration-apply {
+  justify-self: start;
+  width: auto;
+}
+
+/* ---- Документ -------------------------------------------------------------- */
+:root:root .settings-reset {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+:root:root .settings-reset small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+:root:root .settings-reset > .oh-button {
+  justify-self: start;
+}
+:root:root .editor-tool-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border-hover);
+  flex: 0 0 auto;
+}
+
+/* Редактор: номера строк и подсветка разметки */
+:root:root .editor-surface {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  background: var(--bg-panel);
+}
+:root:root .editor-surface .markdown-editor,
+:root:root .editor-mirror-inner {
+  padding: 18px 20px 28px 56px;
+  font: 12.5px/1.7 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+:root:root .editor-surface .markdown-editor {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--text-primary);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+:root:root .editor-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  pointer-events: none;
+  user-select: none;
+}
+:root:root .editor-mirror-inner {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--text-primary);
+  will-change: transform;
+}
+:root:root .editor-mirror-line {
+  position: relative;
+  min-height: 1.7em;
+}
+:root:root .editor-mirror-line > i {
+  position: absolute;
+  left: -46px;
+  width: 34px;
+  text-align: right;
+  font-style: normal;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+:root:root .tk-heading { color: #8db4ff; font-weight: 700; }
+:root:root .tk-quote { color: #9aa0ab; font-style: italic; }
+:root:root .tk-code { color: #e6b87a; }
+:root:root .tk-math { color: #c9a7f5; }
+:root:root .tk-cmd { color: #7fd1b9; }
+:root:root .tk-link { color: #7ab8ff; }
+:root:root .tk-strong { color: #f4f4f6; font-weight: 700; }
+:root:root .tk-mark { color: #6f8fd8; }
+
+/* ---- Стартовый экран и загрузка ------------------------------------------- */
+:root:root .welcome-primary small {
+  display: block;
+  max-width: 260px;
+  margin: 2px auto 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+:root:root .welcome-quick {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root:root .welcome-recent {
+  width: min(100%, 360px);
+  margin-top: 16px;
+  text-align: left;
+}
+:root:root .welcome-recent h2 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+:root:root .welcome-recent ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:root:root .welcome-recent li > button {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+:root:root .welcome-recent li > button:hover {
+  background: var(--bg-control);
+}
+:root:root .welcome-recent li > button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:root .welcome-recent li > button small {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+:root:root .welcome-center > .welcome-skip {
+  margin-top: 18px;
+}
+:root:root .welcome-footer {
+  justify-content: flex-end;
+}
+:root:root .view-loading-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+:root:root .view-loading-card img {
+  border-radius: 14px;
+}
+:root:root .view-loading-card strong {
+  font-size: 17px;
+  color: var(--text-primary);
+}
+:root:root .view-loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border-hover);
+  border-top-color: var(--accent-ink);
+  border-radius: 50%;
+  animation: oh-spin 0.8s linear infinite;
+}
+@keyframes oh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .view-loading-spinner { animation-duration: 2.4s; }
+}
+
+/* ---- Мастерская ------------------------------------------------------------ */
+:root:root .workshop-canvas {
+  position: relative;
+}
+:root:root .workshop-empty-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px;
+  pointer-events: none;
+  text-align: center;
+  color: var(--text-secondary);
+}
+:root:root .workshop-empty-hint .svg-icon {
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}
+:root:root .workshop-empty-hint strong {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+:root:root .recording-empty {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 20px 16px;
+  color: var(--text-secondary);
+}
+:root:root .recording-empty p {
+  margin: 0;
+}
+
+/* ---- Лист: панель страниц и масштаба — плавающая капсула над нижним краем -- */
+:root:root .oh-shell .preview-panel > .preview-toolbar {
+  bottom: 16px;
+}
+:root:root .oh-shell .preview-panel:has(.oh-statusbar) > .preview-toolbar {
+  bottom: 56px;
+}
+:root:root .oh-shell .preview-panel .pages-canvas,
+:root:root .oh-shell .preview-panel .pages-canvas.spread {
+  padding-bottom: 112px;
+}
+:root:root .preview-toolbar .oh-zoom-value {
+  min-width: 52px;
+  color: var(--text-primary);
+}
+/* «Лист 1 из 1»: подпись не обрезается снизу */
+:root:root .preview-toolbar .oh-pager-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  overflow: visible;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+:root:root .oh-shell > .workspace {
+  transition: none;
+}
+:root:root .editor-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--editor-panel-width) - 3px);
+  width: 6px;
+  z-index: 26;
+}
+
+/* ---- Формулы: выключные крупнее обычного текста, с воздухом вокруг -------- */
+:root:root .markdown-body .katex-display {
+  margin: 1.1em 0 1.3em;
+  padding-block: 0.2em;
+}
+:root:root .markdown-body .katex-display > .katex {
+  font-size: 1.32em;
+}
+:root:root .markdown-body .katex :is(.mathnormal, .mord, .mbin, .mrel, .mpunct) {
+  letter-spacing: 0.05em;
+}
+:root:root .markdown-body .katex .mop.op-symbol {
+  margin-right: 0.12em;
+}
+:root:root .markdown-body .katex .mspace {
+  min-width: 0.2em;
+}
+
+/* ---- Всплывающие меню: поверх окна, читаемые, без обрезки ------------------ */
+:root:root .oh-menu-popup.is-floating {
+  position: fixed;
+  z-index: 3000;
+  display: grid;
+  gap: 1px;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root:root .oh-menu-popup.is-floating > button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+}
+:root:root .oh-menu-popup.is-floating > button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+:root:root .oh-menu-popup.is-floating > button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+:root:root .oh-menu-popup.is-floating > button.is-danger:not(:disabled) {
+  color: #ff9a9a;
+}
+
+/* ---- Правая панель: ничего не режется при сужении -------------------------- */
+:root:root .settings-panel .inspector-header {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+:root:root .settings-panel .inspector-header > .oh-inline-label {
+  flex: 0 0 auto;
+}
+:root:root .settings-panel .inspector-header > .oh-select {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+:root:root .settings-panel .inspector-header > :is(.oh-menu, .settings-close) {
+  flex: 0 0 auto;
+}
+:root:root .oh-inspector .oh-inspector-body {
+  min-width: 0;
+  overflow-x: hidden;
+  padding-bottom: 24px;
+}
+:root:root .oh-inspector .oh-group {
+  min-width: 0;
+  padding-bottom: 14px;
+}
+:root:root .oh-inspector .oh-group > * {
+  min-width: 0;
+}
+:root:root .oh-inspector :is(.toggle-block, .oh-field, .range-control) {
+  min-width: 0;
+}
+:root:root .oh-inspector .toggle-block {
+  padding-bottom: 2px;
+}
+:root:root .oh-inspector small,
+:root:root .oh-inspector .oh-note {
+  overflow-wrap: anywhere;
+}
+:root:root .settings-reset > .oh-button {
+  justify-self: stretch;
+  height: auto;
+  min-height: 34px;
+  max-width: 100%;
+  padding-block: 7px;
+  justify-content: flex-start;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+:root:root .font-picker {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+:root:root .oh-inspector .font-picker-trigger {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+:root:root .font-picker-actions {
+  flex-wrap: wrap;
+}
+
+/* ---- Список шрифтов: плавающее окно -------------------------------------- */
+:root:root .font-picker.font-picker-popover {
+  position: fixed;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+:root:root .font-picker-popover .font-picker-menu {
+  min-height: 0;
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+:root:root .font-picker-popover .font-picker-list {
+  max-height: var(--fp-list-max, 360px);
+}
+
+/* ---- Выбор COM-порта в интерфейсе ------------------------------------------ */
+:root:root .port-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+:root:root .port-picker-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .port-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+:root:root .port-picker-row > .oh-select {
+  flex: 1 1 auto;
+}
+:root:root .port-picker-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+:root:root .port-picker-note.is-error {
+  color: #ff9a9a;
+}
+:root:root .oh-status-pop .port-picker {
+  margin-bottom: 8px;
+}
+
+/* ---- Анимированные схемы у параметров почерка ----------------------------- */
+.ph-dot { fill: currentColor; }
+.ph-a { animation-duration: 2.6s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; animation-direction: alternate; }
+.ph-a-skew { transform-origin: 57px 50px; animation-name: ph-skew; }
+.ph-a-sx { transform-origin: var(--ox, 60px) var(--oy, 34px); animation-name: ph-sx; }
+.ph-a-sy { transform-origin: var(--ox, 60px) var(--oy, 34px); animation-name: ph-sy; }
+.ph-a-rot { transform-origin: var(--ox, 60px) 50px; animation-name: ph-rot; }
+.ph-a-tx { animation-name: ph-tx; }
+.ph-a-ty { animation-name: ph-ty; }
+.ph-a-sw { animation-name: ph-sw; }
+.ph-a-pulse { transform-box: fill-box; transform-origin: center; animation-name: ph-pulse; }
+.ph-a-link { stroke-dasharray: 22; animation-name: ph-link; }
+.ph-a-strike { stroke-dasharray: 52; animation-name: ph-strike; animation-duration: 3s; }
+.ph-a-fade { opacity: 0; animation-name: ph-fade; animation-duration: 3s; animation-direction: normal; animation-timing-function: linear; }
+@keyframes ph-skew { from { transform: skewX(14deg); } to { transform: skewX(-8deg); } }
+@keyframes ph-sx { from { transform: scaleX(1); } to { transform: scaleX(var(--s, 1.3)); } }
+@keyframes ph-sy { from { transform: scaleY(1); } to { transform: scaleY(var(--s, 1.4)); } }
+@keyframes ph-rot { from { transform: rotate(0deg); } to { transform: rotate(var(--r, 10deg)); } }
+@keyframes ph-tx { from { transform: translateX(0); } to { transform: translateX(var(--dx, 10px)); } }
+@keyframes ph-ty { from { transform: translateY(0); } to { transform: translateY(var(--dy, 6px)); } }
+@keyframes ph-sw { from { stroke-width: 1; } to { stroke-width: 5; } }
+@keyframes ph-pulse { from { transform: scale(0.6); } to { transform: scale(1.7); } }
+@keyframes ph-link { from { stroke-dashoffset: 22; } 60%, to { stroke-dashoffset: 0; } }
+@keyframes ph-strike { from { stroke-dashoffset: 52; } 50%, to { stroke-dashoffset: 0; } }
+@keyframes ph-fade { 0% { opacity: 0; } 8%, 34% { opacity: 1; } 42%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ph-a { animation: none; }
+  .ph-a-fade:first-of-type { opacity: 1; }
+}
+
+/* ---- Карта высот разворота тетради (6 точек) ------------------------------ */
+:root:root .spread-calibration {
+  display: grid;
+  gap: 12px;
+}
+:root:root .spread-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:root:root .spread-figure {
+  width: 100%;
+  max-height: 300px;
+  overflow: visible;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+}
+:root:root .spread-page {
+  stroke: #4a4f5a;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transform-origin: 210px 120px;
+  animation: spread-breathe 4.5s ease-in-out infinite alternate;
+}
+:root:root .spread-page-left { fill: #ece7d8; }
+:root:root .spread-page-right { fill: #f4f0e3; animation-delay: -2s; }
+:root:root .spread-rules {
+  fill: none;
+  stroke: #b9c3d6;
+  stroke-width: 1;
+  opacity: 0.8;
+}
+:root:root .spread-spine {
+  fill: none;
+  stroke: #8a8f9a;
+  stroke-width: 2;
+}
+:root:root .spread-point {
+  cursor: pointer;
+  outline: none;
+}
+:root:root .spread-hit {
+  fill: transparent;
+}
+:root:root .spread-cube-body {
+  animation: spread-bob 3.2s ease-in-out infinite;
+}
+:root:root .spread-cube .cube-top { fill: #7d9ff2; stroke: #1f2f5c; stroke-width: 1; stroke-linejoin: round; }
+:root:root .spread-cube .cube-left { fill: #4f73d2; stroke: #1f2f5c; stroke-width: 1; stroke-linejoin: round; }
+:root:root .spread-cube .cube-right { fill: #3a5ab0; stroke: #1f2f5c; stroke-width: 1; stroke-linejoin: round; }
+:root:root .spread-cube .cube-number { fill: #0f1a3a; font-size: 8px; font-weight: 700; }
+:root:root .spread-cube.is-active .cube-top { fill: #ffd27a; }
+:root:root .spread-cube.is-active .cube-left { fill: #f0a73a; }
+:root:root .spread-cube.is-active .cube-right { fill: #d68a1f; }
+:root:root .spread-cube.is-active .spread-cube-body {
+  animation: spread-pulse 1.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+:root:root .spread-point:hover .cube-top,
+:root:root .spread-point:focus-visible .cube-top { fill: #a9c1ff; }
+:root:root .spread-point:focus-visible .spread-hit {
+  stroke: var(--accent-ink);
+  stroke-width: 2;
+}
+:root:root .spread-value {
+  fill: #2b2e35;
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #f4f0e3;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+:root:root .spread-editor {
+  display: grid;
+  gap: 8px;
+}
+:root:root .spread-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+:root:root .spread-stepper > .oh-button {
+  min-width: 54px;
+  padding-inline: 8px;
+}
+:root:root .spread-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:root:root .spread-input input {
+  width: 84px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  text-align: right;
+}
+:root:root .spread-actions {
+  margin-top: 2px;
+}
+@keyframes spread-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes spread-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+@keyframes spread-breathe {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(1.012); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .spread-page,
+  :root:root .spread-cube-body,
+  :root:root .spread-cube.is-active .spread-cube-body { animation: none; }
+}
+
+/* ---- Схема-подсказка: показывается только пока курсор над настройкой -------- */
+:root:root .param-hint:hover > .param-hint-pop:not(.is-open),
+:root:root .param-hint:focus-within > .param-hint-pop:not(.is-open) {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: none;
+}
+:root:root .param-hint > .param-hint-pop.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* ---- Раскрывающиеся блоки: стрелка вниз показывает, что их можно открыть ---- */
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary::-webkit-details-marker {
+  display: none;
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  background-color: var(--text-secondary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.18s var(--ease);
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log)[open] > summary::after {
+  transform: rotate(180deg);
+}
+:root:root :is(.oh-disclosure, .oh-fine-tuning, .device-subsection, .device-diagnostics-fold, .device-advanced-raw, .plotter-port-advanced, .workshop-log) > summary:hover::after {
+  background-color: var(--text-primary);
+}
+
+/* ---- Вкладки: подписи строго по центру ячеек --------------------------------- */
+:root:root .oh-segmented > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+:root:root .oh-segmented.settings-tabs > button,
+:root:root .oh-segmented.device-subtabs > button {
+  width: 100%;
+  min-width: 0;
+  padding: 0 18px;
+  height: 34px;
+  line-height: 1;
+}
+
+/* ---- Нижняя часть редактора: формат сверху, действия под ним ------------------ */
+:root:root .oh-shell .editor-footer.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 8px 12px 10px;
+  overflow: visible;
+}
+:root:root .oh-shell .editor-footer.is-stacked > * {
+  flex: 0 0 auto;
+  white-space: normal;
+}
+:root:root .editor-footer-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+:root:root .editor-footer-row .editor-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+:root:root .editor-footer-actions {
+  gap: 2px 4px;
+}
+:root:root .editor-footer-actions > .oh-button,
+:root:root .editor-footer-actions .oh-menu > .oh-icon-button {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+:root:root .editor-footer-actions > .oh-button:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+/* ---- Тетрадь-разворот: обложка, стопка листов, верхние страницы ---------------- */
+:root:root .spread-cover {
+  fill: #3a4256;
+  stroke: #232938;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+:root:root .spread-layer {
+  fill: #f4f0e3;
+  stroke: #cdc5ad;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+:root:root .spread-layer.is-alt {
+  fill: #e9e3d0;
+}
+:root:root .spread-page {
+  animation: none;
+  stroke: #9a9276;
+  stroke-width: 1;
+}
+:root:root .spread-page-left { fill: #f6f2e6; }
+:root:root .spread-page-right { fill: #faf6ea; }
+:root:root .spread-margin {
+  fill: none;
+  stroke: #d97a7a;
+  stroke-width: 1.2;
+  opacity: 0.85;
+}
+:root:root .spread-stitches {
+  fill: none;
+  stroke: #8a8f9a;
+  stroke-width: 1;
+  stroke-dasharray: 5 6;
+  opacity: 0.7;
+}
+:root:root .spread-label {
+  fill: var(--text-secondary);
+  font-size: 11px;
+}
+
+/* ---- Раскладка листа: поля и переключатели в общем стиле ------------------------ */
+:root:root .sheet-controls {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+:root:root .sheet-controls-block {
+  display: grid;
+  gap: 8px;
+}
+:root:root .oh-field-title {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .sheet-controls-mode {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: 100%;
+}
+:root:root .sheet-controls .oh-field {
+  display: grid;
+  gap: 4px;
+}
+:root:root .sheet-controls .oh-field > label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+:root:root .sheet-controls .oh-number {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  background: var(--bg-control);
+}
+:root:root .sheet-controls .oh-number:focus-within {
+  border-color: var(--accent-ink);
+}
+:root:root .sheet-controls .oh-number input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  outline: 0;
+}
+:root:root .sheet-controls .oh-number em {
+  flex: 0 0 auto;
+  font-style: normal;
+  color: var(--text-secondary);
+}
+:root:root .sheet-controls .toggle-block > .oh-field {
+  margin-top: 8px;
+}
+:root:root .oh-note.is-warning {
+  color: #e4c18b;
+}
+
+/* ---- Подсказка «i» у ползунка: отдельный значок, не обрезается длинной подписью ---- */
+:root:root .settings-panel .control-heading {
+  align-items: center;
+}
+:root:root .settings-panel .control-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root:root .settings-panel .control-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:root .control-heading > .setting-help {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-hover);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  font: italic 700 10px/1 Georgia, serif;
+  opacity: 1;
+  cursor: help;
+}
+:root:root .control-heading > .setting-help:hover,
+:root:root .control-heading > .setting-help:focus-visible {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+}
+:root:root .settings-panel .control-heading output {
+  min-width: 34px;
+}
+
+/* ---- «Расставить» с GFont: под рамками остаётся тот же рукописный текст ------------- */
+:root:root .manual-page-content.is-ghost .manual-block-body {
+  opacity: 0;
+  pointer-events: none;
+}
+:root:root .manual-page-content.is-ghost.is-editing .manual-block {
+  outline: 1px dashed rgba(123, 160, 255, 0.7);
+  outline-offset: 1px;
+  background: rgba(59, 123, 246, 0.04);
+}
+:root:root .manual-page-content.is-ghost.is-editing .manual-block:hover {
+  background: rgba(59, 123, 246, 0.1);
+}
+:root:root .manual-page-content.is-ghost.is-editing .manual-block.is-selected {
+  outline: 1.5px solid var(--accent-ink);
+  background: rgba(59, 123, 246, 0.12);
+}
+:root:root .manual-block > .manual-resize-handle {
+  right: -5px;
+  bottom: -5px;
+  width: 11px;
+  height: 11px;
+  min-height: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: var(--accent-ink);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
+}
+:root:root .settings-panel .control-label-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+:root:root .settings-panel .control-heading {
+  align-items: flex-start;
+}
+:root:root .settings-panel .control-heading > .setting-help {
+  margin-top: 1px;
+}
+:root:root .settings-panel .oh-font-pool > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+:root:root .settings-panel .oh-font-pool label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 5px;
+  white-space: normal;
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root:root .settings-panel .oh-font-pool label:hover {
+  background: var(--bg-control);
+}

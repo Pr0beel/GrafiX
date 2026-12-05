@@ -11,6 +11,7 @@ internal sealed class NativeBridge : IDisposable
     private readonly Action<bool> _applyWindowTheme;
     private readonly SerialConnection _serial = new();
     private readonly NetworkConnection _network = new();
+    private readonly GrblStreamer _streamer;
     private string? _selectedPortPath;
     private bool _emergencyStopped;
     private bool _emergencyInFlight;
@@ -51,10 +52,72 @@ internal sealed class NativeBridge : IDisposable
         _owner = owner;
         _webView = webView;
         _applyWindowTheme = applyWindowTheme;
-        _serial.DataReceived += (connectionId, data) => PostConnectionEvent("receive", connectionId, data);
-        _serial.Disconnected += (connectionId, reason) => PostConnectionEvent("disconnected", connectionId, reason);
-        _network.DataReceived += (connectionId, data) => PostConnectionEvent("receive", connectionId, data);
-        _network.Disconnected += (connectionId, reason) => PostConnectionEvent("disconnected", connectionId, reason);
+        _streamer = new GrblStreamer(WriteForStreamAsync, PostStreamEvent);
+        _serial.DataReceived += OnTransportData;
+        _serial.Disconnected += (connectionId, reason) =>
+        {
+            _streamer.Cancel();
+            PostConnectionEvent("disconnected", connectionId, reason);
+        };
+        _network.DataReceived += OnTransportData;
+        _network.Disconnected += (connectionId, reason) =>
+        {
+            _streamer.Cancel();
+            PostConnectionEvent("disconnected", connectionId, reason);
+        };
+    }
+
+    /// <summary>Данные от контроллера: «ok» активного потока поглощаются, остальное идёт на страницу.</summary>
+    private void OnTransportData(string connectionId, byte[] data)
+    {
+        var forward = connectionId == _activeConnectionId ? _streamer.Consume(data) : data;
+        if (forward.Length > 0) PostConnectionEvent("receive", connectionId, forward);
+    }
+
+    private async Task WriteForStreamAsync(byte[] data, string connectionId)
+    {
+        if (_emergencyStopped && !(data.Length == 1 && data[0] == 0x3f))
+            throw new InvalidOperationException("СТОП: отправка команд заблокирована.");
+        if (_activeTransport == "network") await _network.WriteAsync(data, connectionId);
+        else await _serial.WriteAsync(data, connectionId);
+    }
+
+    private void PostStreamEvent(string type, object payload) => PostSerial(type, payload);
+
+    private static StreamJob ParseStreamJob(JsonElement payload, string connectionId)
+    {
+        if (!payload.TryGetProperty("lines", out var linesElement) || linesElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Не передан список строк G-code.");
+        var count = linesElement.GetArrayLength();
+        if (count == 0 || count > 50_000) throw new InvalidDataException("Недопустимое число строк потока.");
+        var lines = new string[count];
+        var index = 0;
+        foreach (var item in linesElement.EnumerateArray())
+        {
+            var line = item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : "";
+            if (line.Length is 0 or > 256 || line.Any(c => c != '\t' && (c < 0x20 || c > 0x7e)))
+                throw new InvalidDataException($"Строка {index + 1} пустая, слишком длинная или содержит недопустимые символы.");
+            lines[index++] = line;
+        }
+
+        var modes = GetRequiredString(payload, "modes");
+        if (modes.Length != count) throw new InvalidDataException("Режимы строк не совпадают с их числом.");
+        var buffered = new bool[count];
+        for (var i = 0; i < count; i++) buffered[i] = modes[i] == '1';
+
+        var marks = new List<int>();
+        if (payload.TryGetProperty("marks", out var marksElement) && marksElement.ValueKind == JsonValueKind.Array)
+            foreach (var mark in marksElement.EnumerateArray())
+                if (mark.TryGetInt32(out var value) && value > 0 && value < count) marks.Add(value);
+
+        return new StreamJob(
+            GetRequiredString(payload, "streamId"),
+            connectionId,
+            lines,
+            buffered,
+            Math.Clamp(GetOptionalInt32(payload, "budget", 0), 0, 1024),
+            marks.ToArray(),
+            Math.Clamp(GetOptionalInt32(payload, "ackTimeoutMs", 12000), 1000, 60000));
     }
 
     public void LatchEmergencyStop() => _emergencyStopped = true;
@@ -143,6 +206,8 @@ internal sealed class NativeBridge : IDisposable
     private async Task SendEmergencyStopAsync(string? profile)
     {
         _emergencyStopped = true;
+        // Поток отправки останавливается раньше любой записи СТОП.
+        _streamer.Cancel();
         byte[] bytes = (_lastProtocol ?? profile) switch
         {
             "grbl" => new byte[] { 0x85, 0x21, 0x18 },
@@ -238,7 +303,7 @@ internal sealed class NativeBridge : IDisposable
         try
         {
             var action = GetRequiredString(payload, "action");
-            if ((_closingRequested || _pageTransitionPending) && action is "open" or "openNetwork" or "write" or "setSignals" or "releaseEmergencyStop" or "requestPort")
+            if ((_closingRequested || _pageTransitionPending) && action is "open" or "openNetwork" or "write" or "setSignals" or "releaseEmergencyStop" or "requestPort" or "streamJob")
                 throw new InvalidOperationException("Интерфейс или соединение перезапускается. Новые команды заблокированы.");
             var connectionId = GetOptionalString(payload, "connectionId", "");
             if (action is "open" or "openNetwork" or "write" or "setSignals" or "close")
@@ -255,6 +320,27 @@ internal sealed class NativeBridge : IDisposable
                 case "sessionState":
                     Resolve(id, new { emergencyStopped = _emergencyStopped, stopPending = _emergencyInFlight, stopError = _lastStopFailure ?? "" });
                     break;
+                case "streamCapabilities":
+                    Resolve(id, new { version = 1 });
+                    break;
+                case "streamPause":
+                    _streamer.SetPaused(GetOptionalBoolean(payload, "paused") ?? false);
+                    Resolve(id, new { updated = true });
+                    break;
+                case "streamJob":
+                {
+                    if (_emergencyStopped) throw new InvalidOperationException("СТОП: отправка команд заблокирована.");
+                    if (_activeTransport is null || _activeConnectionId is null) throw new IOException("Соединение не открыто.");
+                    var job = ParseStreamJob(payload, _activeConnectionId);
+                    try
+                    {
+                        var summary = await _streamer.RunAsync(job);
+                        Resolve(id, new { acknowledged = summary.Acknowledged });
+                    }
+                    catch (OperationCanceledException) { Reject(id, "Задание остановлено."); }
+                    catch (StreamFailureException failure) { Reject(id, failure.Message); }
+                    break;
+                }
                 case "enableNotifications":
                     Resolve(id, new { granted = true });
                     break;
@@ -276,9 +362,20 @@ internal sealed class NativeBridge : IDisposable
                     Resolve(id, new { delivered = true });
                     break;
                 }
+                case "listPorts":
+                {
+                    var available = SerialConnection.AvailablePorts();
+                    Resolve(id, new
+                    {
+                        ports = available.Select(item => new { path = item.Path, name = item.Name }).ToArray(),
+                        selected = _selectedPortPath ?? ""
+                    });
+                    break;
+                }
                 case "requestPort":
                 {
-                    var port = ChoosePort();
+                    // Порт выбирается в интерфейсе приложения; системное окно выбора не используется.
+                    var port = ResolvePort(GetOptionalString(payload, "path", ""));
                     _selectedPortPath = port.Path;
                     Resolve(id, new { path = port.Path, name = port.Name });
                     break;
@@ -380,6 +477,7 @@ internal sealed class NativeBridge : IDisposable
                     Resolve(id, new { updated = true });
                     break;
                 case "close":
+                    _streamer.Cancel();
                     _transportClosing = true;
                     ++_openGeneration;
                     try
@@ -409,7 +507,7 @@ internal sealed class NativeBridge : IDisposable
         }
     }
 
-    private SerialPortDescriptor ChoosePort()
+    private SerialPortDescriptor ResolvePort(string requestedPath)
     {
         var ports = SerialConnection.AvailablePorts();
         if (ports.Count == 0)
@@ -417,14 +515,13 @@ internal sealed class NativeBridge : IDisposable
             throw new InvalidOperationException(
                 "Последовательные порты не найдены. Подключите устройство и повторите попытку.");
         }
-
-        using var picker = new PortPickerDialog(ports, _selectedPortPath);
-        if (picker.ShowDialog(_owner) != DialogResult.OK ||
-            picker.SelectedPort is null)
+        if (string.IsNullOrWhiteSpace(requestedPath))
         {
-            throw new OperationCanceledException();
+            throw new InvalidOperationException("Выберите COM-порт в списке подключения.");
         }
-        return picker.SelectedPort;
+        var match = ports.FirstOrDefault(item => string.Equals(item.Path, requestedPath, StringComparison.OrdinalIgnoreCase));
+        return match ?? throw new InvalidOperationException(
+            $"Порт {requestedPath} сейчас недоступен. Обновите список портов и выберите устройство снова.");
     }
 
     private async Task SaveFileAsync(JsonElement payload)
@@ -676,6 +773,7 @@ internal sealed class NativeBridge : IDisposable
 
     public void Dispose()
     {
+        _streamer.Cancel();
         _notification?.Dispose();
         _serial.Dispose();
         _network.Dispose();

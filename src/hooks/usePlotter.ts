@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { acknowledgementTimeout, controllerStillBusy } from "../plotter/acknowledgement";
-import { grblReceiveCapacity, grblStreamBudget, isBufferedMotion, streamMotionRange, MAX_STREAM_RANGE_COMMANDS } from "../plotter/streaming";
+import {
+  grblReceiveCapacity,
+  grblStreamBudget,
+  isBufferedMotion,
+  streamMotionRange,
+  MAX_STREAM_RANGE_COMMANDS,
+  NATIVE_SEGMENT_MAX_COMMANDS,
+  nativeStreamAvailable,
+  setNativeStreamPaused,
+  streamNativeSegment,
+} from "../plotter/streaming";
 import { GRBL_SETTINGS_REQUIRED } from "../plotter/controllerFingerprint";
 import { notifyPlotter } from "../lib/notifications";
 import { createVirtualSerialPort } from "../plotter/virtualPlotter";
@@ -508,7 +518,7 @@ export function usePlotter() {
         throw new Error("Сначала дождитесь завершения СТОП и разрешите управление.");
       if (writerRef.current || operationRef.current || connectingRef.current)
         throw new Error("Сначала закройте текущее соединение.");
-      if (typeof window !== "undefined" && window.__openhandNativePlatform && (window.__openhandBridgeVersion ?? 0) < 8)
+      if (typeof window !== "undefined" && window.__openhandNativePlatform && (window.__openhandBridgeVersion ?? 0) < 9)
         throw new Error("Открыта старая версия GrafiX. Полностью закройте приложение и запустите новую сборку.");
       const options =
         typeof incomingOptions === "object" && incomingOptions
@@ -535,6 +545,12 @@ export function usePlotter() {
       };
       const connectionType =
         virtual ? "virtual" : options.connectionType === "network" ? "network" : "serial";
+      const nativeSerialPath =
+        typeof window !== "undefined" && window.__openhandNativePlatform && connectionType === "serial"
+          ? String(options.serialPortPath || "").trim()
+          : "";
+      if (typeof window !== "undefined" && window.__openhandNativePlatform && connectionType === "serial" && !nativeSerialPath)
+        throw new Error("Выберите COM-порт в списке подключения и повторите попытку.");
       const networkHost = String(options.networkHost || "").trim();
       const networkPort = Number(options.networkPort);
       if (connectionType === "network") {
@@ -576,7 +592,9 @@ export function usePlotter() {
         const port = virtual ? createVirtualSerialPort() : await navigator.serial.requestPort(
           connectionType === "network"
             ? { openhandNetwork: { host: networkHost, port: networkPort } }
-            : undefined,
+            : nativeSerialPath
+              ? { openhandPort: nativeSerialPath }
+              : undefined,
         );
         checkOpening();
         portRef.current = port;
@@ -700,9 +718,12 @@ export function usePlotter() {
         clearTimeout(pending.timeout);
         pending.reject(new Error("Соединение закрыто."));
       }
-      try { await reader?.cancel(); } catch { /* already closed */ }
+      // Зависший порт не должен держать UI: каждое закрытие ограничено по времени.
+      const bounded = (task: Promise<unknown> | undefined) =>
+        Promise.race([Promise.resolve(task).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))]);
+      await bounded(reader?.cancel());
       try { writer?.releaseLock(); } catch { /* already closed */ }
-      try { await port?.close(); } catch { /* already closed */ }
+      await bounded(port?.close());
       if (epoch === connectionEpochRef.current) {
         setStatus("disconnected");
         clearMachineStatus();
@@ -887,11 +908,52 @@ export function usePlotter() {
           setProgress({ current: index + 1, total: commands.length });
         };
         const budget = profileRef.current === "grbl" ? grblStreamBudget(receiveCapacityRef.current) : 0;
+        // Нативный поток (Windows): обмен с контроллером идёт в отдельном потоке приложения,
+        // страница получает только прогресс и контрольные точки. Иначе — прежняя отправка отсюда.
+        const useNative = profileRef.current === "grbl" && !virtualRef.current && await nativeStreamAvailable();
+        if (useNative) setNativeStreamPaused(false);
+        const isHardBoundary = (after: number) => barriers.has(after) || paperChanges.has(after);
         const isBoundary = (after: number) => barriers.has(after) || paperChanges.has(after) ||
           (recoverable && checkpoints.has(after));
         for (let index = startIndex; index < commands.length; index += 1) {
           await ready();
-          if (isBufferedMotion(commands[index], budget)) {
+          if (useNative) {
+            let end = index + 1;
+            while (end < commands.length && !isHardBoundary(end)) end++;
+            if (end - index > NATIVE_SEGMENT_MAX_COMMANDS) {
+              // Участок обрезается только по границе штриха, чтобы не остановить перо посреди линии.
+              for (let mark = index + NATIVE_SEGMENT_MAX_COMMANDS; mark > index; mark--) {
+                if (checkpoints.has(mark)) { end = mark; break; }
+              }
+            }
+            const marks: number[] = recoverable
+              ? (Array.from(checkpoints) as number[]).filter((mark) => mark > index && mark < end)
+              : [];
+            await streamNativeSegment({
+              commands,
+              start: index,
+              end,
+              budget,
+              marks,
+              ackTimeoutMs: commandTimeoutRef.current,
+              assertActive,
+              onAcknowledged: acknowledged,
+              onCheckpoint: (mark: number) => {
+                // Нативный поток уже дождался опустошения планировщика перед этой границей.
+                safeCheckpoint = mark;
+                saveRecovery({
+                  checkpointVersion: 2,
+                  jobId: job.id,
+                  current: safeCheckpoint,
+                  total: commands.length,
+                  profile: profileRef.current,
+                  sheetIndices: job.sheetIndices,
+                  source: job.source,
+                });
+              },
+            });
+            index = end - 1;
+          } else if (isBufferedMotion(commands[index], budget)) {
             let end = index + 1;
             while (end < commands.length && end - index < MAX_STREAM_RANGE_COMMANDS &&
               !isBoundary(end) && isBufferedMotion(commands[end], budget)) end++;
@@ -1007,6 +1069,7 @@ export function usePlotter() {
     if (status !== "running") return;
     pausedRef.current = true;
     setStatus("paused");
+    setNativeStreamPaused(true);
     if (profileRef.current === "grbl") await writeRaw(new Uint8Array([33]));
   }, [status, writeRaw]);
 
@@ -1014,6 +1077,7 @@ export function usePlotter() {
     if (emergencyStopRef.current || status !== "paused") return;
     if (profileRef.current === "grbl") await writeRaw(new Uint8Array([126]));
     pausedRef.current = false;
+    setNativeStreamPaused(false);
     pendingRef.current.forEach(pending => pending.renewDeadline?.());
     setStatus("running");
     pauseWaitersRef.current.splice(0).forEach((resolve) => resolve());

@@ -1,8 +1,29 @@
 import { useLayoutEffect, useRef } from "react";
-import { isPlacedBlock, normalizeBlockLayout } from "../../lib/manualLayout";
+import { normalizeBlockLayout } from "../../lib/manualLayout";
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Область страницы для броска блока. У разворота тетради обе страницы лежат на одном листе (.paper):
+ * каждой принадлежит своя половина, иначе правая страница никогда не становилась целью и блок
+ * застревал на сгибе.
+ */
+function pageBounds(page: HTMLElement) {
+  const paper = page.closest<HTMLElement>(".paper");
+  const bounds = (paper || page).getBoundingClientRect();
+  if (!paper || paper.querySelectorAll(".manual-page-content[data-page-index]").length < 2)
+    return bounds;
+  const middle = bounds.left + bounds.width / 2;
+  const content = page.getBoundingClientRect();
+  const onRight = content.left + content.width / 2 > middle;
+  return {
+    left: onRight ? middle : bounds.left,
+    right: onRight ? bounds.right : middle,
+    top: bounds.top,
+    bottom: bounds.bottom,
+  };
 }
 
 function findPageAtPoint(
@@ -15,7 +36,7 @@ function findPageAtPoint(
     ),
   ];
   const geometricTarget = pages.find((page) => {
-    const bounds = (page.closest(".paper") || page).getBoundingClientRect();
+    const bounds = pageBounds(page);
     return (
       clientX >= bounds.left &&
       clientX <= bounds.right &&
@@ -44,21 +65,13 @@ export default function ManualPageContent({
   onUpdate,
   onCommit,
   onMeasure,
-  onPin,
-  frames,
+  ghost = false,
 }: any) {
   const hostRef = useRef<HTMLDivElement>(null);
-  // Over pen trajectories the frames come from the handwriting layout itself,
-  // not from the screen font of the hidden HTML.
-  const overTrajectory = Boolean(frames);
-  const geometryOf = (block) => {
-    if (!overTrajectory || isPlacedBlock(block)) return block.layout || null;
-    const frame = frames[block.id];
-    return frame ? { ...frame, pageIndex } : null;
-  };
 
   useLayoutEffect(() => {
-    if (!editing || overTrajectory || !hostRef.current) return;
+    // С GFont рамки блоков измеряет сам плоттерный шрифт (App), а не экранный текст.
+    if (!editing || ghost || !hostRef.current) return;
     const measurements = {};
     hostRef.current
       .querySelectorAll<HTMLElement>("[data-manual-block]")
@@ -75,29 +88,16 @@ export default function ManualPageContent({
         };
       });
     if (Object.keys(measurements).length) onMeasure(pageIndex, measurements);
-  }, [blocks, editing, onMeasure, overTrajectory, pageIndex]);
+  }, [blocks, editing, ghost, onMeasure, pageIndex]);
 
   const beginInteraction = (event, block, mode) => {
     if (!editing) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
+    onSelect({ pageIndex, block });
     const originPage = block.originPage ?? pageIndex;
-    const geometry = geometryOf(block);
-    if (overTrajectory && !isPlacedBlock(block)) {
-      if (!geometry) return;
-      // The first touch fixes every block of this sheet where it is written
-      // now, so moving one block never makes the others jump.
-      const pins = {};
-      blocks.forEach((item) => {
-        const frame = geometryOf(item);
-        if (frame && !isPlacedBlock(item))
-          pins[item.id] = { originPage: item.originPage ?? pageIndex, x: frame.x, y: frame.y, width: frame.width, height: frame.height };
-      });
-      onPin?.(pageIndex, pins);
-    }
-    const current = normalizeBlockLayout(geometry, { pageIndex });
-    onSelect({ pageIndex, block: { ...block, layout: { ...(block.layout || {}), ...current } } });
+    const current = normalizeBlockLayout(block.layout, { pageIndex });
     const blockBounds = event.currentTarget.getBoundingClientRect();
     const scale = Math.max(0.1, zoom / 100);
     const start = {
@@ -203,14 +203,13 @@ export default function ManualPageContent({
   return (
     <div
       ref={hostRef}
-      className={`page-content markdown-body manual-page-content ${editing ? "is-editing" : ""} ${overTrajectory ? "is-over-trajectory" : ""}`}
+      className={`page-content markdown-body manual-page-content ${editing ? "is-editing" : ""} ${ghost ? "is-ghost" : ""}`}
       data-page-index={pageIndex}
       data-page-label={`Лист ${pageIndex + 1}`}
       style={contentStyle}
     >
       {blocks.map((block) => {
-        const layout = geometryOf(block);
-        if (overTrajectory && !layout) return null;
+        const layout = block.layout;
         const positioned = Boolean(layout);
         const active =
           selected?.pageIndex === pageIndex && selected?.block?.id === block.id;

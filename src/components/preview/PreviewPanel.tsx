@@ -26,7 +26,6 @@ export default function PreviewPanel({
   onUpdateManualBlock,
   onCommitManualBlock,
   onMeasureManualBlocks,
-  onPinManualBlocks,
   onResetManualBlock,
   settings,
   metrics,
@@ -64,6 +63,22 @@ export default function PreviewPanel({
           : pages.map((page) => [page]),
     [isNotebookSpread, pages, plotterMode, plotterWorkspace.layouts.length],
   );
+  // При переходе в «2 листа» оба листа должны целиком помещаться по ширине: при необходимости уменьшаем масштаб.
+  useEffect(() => {
+    if (viewMode !== "spread" || isNotebookSpread) return;
+    const viewport = previewRef?.current;
+    if (!viewport) return;
+    const frame = requestAnimationFrame(() => {
+      const available = viewport.clientWidth - 2 * 72 - 10;
+      const needed = metrics.width * 2 * (settings.zoom / 100);
+      if (available > 0 && needed > available) {
+        setZoom(Math.max(10, Math.floor((available / (metrics.width * 2)) * 100)));
+      }
+      viewport.scrollLeft = 0;
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode]);
   const startPage = settings.writingStartEnabled ? settings.writingStartPage : 0;
   const navigatedStart = useRef(startPage);
   useEffect(() => {
@@ -102,36 +117,18 @@ export default function PreviewPanel({
   }, [manualPages, selectedBlock]);
   useEffect(() => () => cancelAnimationFrame(activeSheetFrameRef.current), []);
   const sheetCount = displayedPages.length;
-  const blockLayer = (pageIndex: number, left: number, frames?: Record<string, any>) => {
-    const top = writingStartY(settings, metrics.height, pageIndex);
-    return (
-      <ManualPageContent
-        key={`blocks-${pageIndex}`}
-        blocks={manualPages[pageIndex] || []}
-        pageIndex={pageIndex}
-        editing={manualEditing}
-        selected={selectedBlock}
-        zoom={settings.zoom}
-        frames={frames}
-        onSelect={setSelectedBlock}
-        onUpdate={onUpdateManualBlock}
-        onCommit={onCommitManualBlock}
-        onMeasure={onMeasureManualBlocks}
-        onPin={onPinManualBlocks}
-        contentStyle={{
-          top,
-          left,
-          width: metrics.contentWidth,
-          height: Math.max(20, metrics.height - top - settings.marginBottom),
-          transform: `rotate(${settings.textRotation}deg)`,
-        }}
-      />
-    );
-  };
   const goToSheet = (index: number) => {
     const target = Math.max(0, Math.min(sheetCount - 1, index));
     const shell = previewRef.current?.querySelector(`[data-sheet-index="${target}"]`) as HTMLElement | null;
-    shell?.scrollIntoView({ behavior: "smooth", block: "start", inline: "center" });
+    const viewport = previewRef.current as HTMLElement | null;
+    if (viewport && shell) {
+      // Прокручиваем только область листов: scrollIntoView сдвигал бы и внешние контейнеры.
+      viewport.scrollTo({
+        top: Math.max(0, shell.offsetTop - 40),
+        left: Math.max(0, shell.offsetLeft - Math.max(24, (viewport.clientWidth - shell.offsetWidth) / 2)),
+        behavior: "smooth",
+      });
+    }
     onActiveSheetChange(target);
   };
 
@@ -216,7 +213,11 @@ export default function PreviewPanel({
           onClick={() => setManualEditing((value) => !value)}
         >
           <Icon name="move" />
-          <span className="oh-collapsible-label">{manualEditing ? "Готово" : "Расставить"}</span>
+          {/* Обе подписи занимают одно место: кнопка не меняет ширину, и панель не уезжает из-под курсора. */}
+          <span className="oh-collapsible-label oh-stable-label">
+            <span aria-hidden={manualEditing}>Расставить</span>
+            <span aria-hidden={!manualEditing}>Готово</span>
+          </span>
         </button>
         {!plotterWorkspace.running && (
           <button className="oh-button is-quiet" type="button" onClick={reshuffle} aria-label="Перемешать" title="Новое зерно случайности: текст останется прежним">
@@ -301,7 +302,7 @@ export default function PreviewPanel({
                   }}
                 >
                   {settings.paperTexture && !plotterMode && <div className="paper-grain" aria-hidden="true" />}
-                  {plotterMode ? (
+                  {plotterMode && (
                     <>
                       <PlotterPaper
                         layout={plotterWorkspace.layouts[index]}
@@ -309,35 +310,74 @@ export default function PreviewPanel({
                         metrics={metrics}
                         pageIndex={index}
                         playback={
-                          !manualEditing && index === plotterWorkspace.activeIndex
+                          index === plotterWorkspace.activeIndex
                             ? plotterWorkspace.playback
                             : null
                         }
                         startPoint={
-                          !manualEditing &&
                           index === plotterWorkspace.activeIndex &&
                           !plotterWorkspace.running
                             ? plotterWorkspace.job?.strokes?.[0]?.[0] || null
                             : null
                         }
                       />
-                      {plotterWorkspace.busy && !manualEditing && (
-                        <div className="integrated-plotter-loading">
-                          Строю траекторию…
-                        </div>
+                      {plotterWorkspace.busy && (
+                        <div className="calc-bar" role="progressbar" aria-label="Пересчёт листа" />
                       )}
-                      {/* Frames go over the handwriting itself: arranging must not
-                          swap the pen font for a screen font. */}
-                      {manualEditing && blockLayer(firstPageIndex, left, plotterWorkspace.layouts[index]?.frames || {})}
-                      {manualEditing && isNotebookSpread &&
-                        blockLayer(firstPageIndex + 1, notebookColumn(settings, metrics.width, "right").left,
-                          plotterWorkspace.layouts[index]?.rightFrames || {})}
                     </>
-                  ) : (
+                  )}
+                  {(!plotterMode || manualEditing) && (
                     <>
-                      {blockLayer(firstPageIndex, left)}
-                      {isNotebookSpread &&
-                        blockLayer(firstPageIndex + 1, notebookColumn(settings, metrics.width, "right").left)}
+                      <ManualPageContent
+                        blocks={manualPages[firstPageIndex] || []}
+                        pageIndex={firstPageIndex}
+                        editing={manualEditing}
+                        selected={selectedBlock}
+                        zoom={settings.zoom}
+                        onSelect={setSelectedBlock}
+                        onUpdate={onUpdateManualBlock}
+                        onCommit={onCommitManualBlock}
+                        onMeasure={onMeasureManualBlocks}
+                        ghost={plotterMode}
+                        contentStyle={{
+                          top: writingStartY(settings, metrics.height, firstPageIndex),
+                          left,
+                          width: metrics.contentWidth,
+                          height: Math.max(
+                            20,
+                            metrics.height -
+                              writingStartY(settings, metrics.height, firstPageIndex) -
+                              settings.marginBottom,
+                          ),
+                          transform: `rotate(${settings.textRotation}deg)`,
+                        }}
+                      />
+                      {isNotebookSpread && (
+                        <ManualPageContent
+                          blocks={manualPages[firstPageIndex + 1] || []}
+                          pageIndex={firstPageIndex + 1}
+                          editing={manualEditing}
+                          selected={selectedBlock}
+                          zoom={settings.zoom}
+                          onSelect={setSelectedBlock}
+                          onUpdate={onUpdateManualBlock}
+                          onCommit={onCommitManualBlock}
+                          onMeasure={onMeasureManualBlocks}
+                          ghost={plotterMode}
+                          contentStyle={{
+                            top: writingStartY(settings, metrics.height, firstPageIndex + 1),
+                            left: notebookColumn(settings, metrics.width, "right").left,
+                            width: metrics.contentWidth,
+                            height: Math.max(
+                              20,
+                              metrics.height -
+                                writingStartY(settings, metrics.height, firstPageIndex + 1) -
+                                settings.marginBottom,
+                            ),
+                            transform: `rotate(${settings.textRotation}deg)`,
+                          }}
+                        />
+                      )}
                     </>
                   )}
                 </article>

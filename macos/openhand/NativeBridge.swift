@@ -86,6 +86,18 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         case "menuBridge":
             if let payload = message.body as? [String: Any], payload["print"] as? Bool == true {
                 NotificationCenter.default.post(name: Notification.Name("OpenHandMenuCommand"), object: "print")
+            } else if let payload = message.body as? [String: Any], let command = payload["command"] as? String {
+                // Пункты веб-меню, которые выполняет оболочка.
+                switch command {
+                case "open":
+                    NotificationCenter.default.post(name: Notification.Name("OpenHandMenuCommand"), object: "open")
+                case "check-updates":
+                    UpdateChecker.shared.check(userInitiated: true)
+                case "contact":
+                    if let url = URL(string: "https://github.com/Pr0beel/GrafiX/issues") { NSWorkspace.shared.open(url) }
+                default:
+                    break
+                }
             } else if let payload = message.body as? [String: Any] {
                 NotificationCenter.default.post(name: Notification.Name("OpenHandMenuState"), object: nil, userInfo: payload)
             }
@@ -296,9 +308,17 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "openhand-paper", content: content, trigger: nil)) { [weak self] error in
                 Task { @MainActor in self?.resolve(id, result: ["delivered": error == nil]) }
             }
+        case "listPorts":
+            let available = SerialConnection.availablePorts()
+            resolve(id, result: [
+                "ports": available.map { ["path": $0.path, "name": $0.name] },
+                "selected": selectedPort?.path ?? ""
+            ])
+
         case "requestPort":
             do {
-                let port = try choosePort()
+                // Порт выбирается в интерфейсе приложения; системное окно выбора не используется.
+                let port = try resolvePort(payload["path"] as? String ?? "")
                 selectedPort = port
                 resolve(id, result: ["path": port.path, "name": port.name])
             } catch {
@@ -476,31 +496,18 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
-    private func choosePort() throws -> SerialPortDescriptor {
+    private func resolvePort(_ requestedPath: String) throws -> SerialPortDescriptor {
         let ports = SerialConnection.availablePorts()
         guard !ports.isEmpty else {
             throw SerialConnectionError.noPorts
         }
-
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = "Выберите последовательный порт"
-        alert.informativeText = "GrafiX подключится к устройству напрямую через macOS."
-        alert.addButton(withTitle: "Подключить")
-        alert.addButton(withTitle: "Отмена")
-
-        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 430, height: 28))
-        ports.forEach { popup.addItem(withTitle: "\($0.name)  (\($0.path))") }
-        if let selectedPort,
-           let selectedIndex = ports.firstIndex(where: { $0.path == selectedPort.path }) {
-            popup.selectItem(at: selectedIndex)
+        guard !requestedPath.isEmpty else {
+            throw NSError(domain: "OpenHand", code: 1, userInfo: [NSLocalizedDescriptionKey: "Выберите порт в списке подключения."])
         }
-        alert.accessoryView = popup
-
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            throw CocoaError(.userCancelled)
+        guard let match = ports.first(where: { $0.path == requestedPath }) else {
+            throw NSError(domain: "OpenHand", code: 2, userInfo: [NSLocalizedDescriptionKey: "Порт \(requestedPath) сейчас недоступен. Обновите список портов и выберите устройство снова."])
         }
-        return ports[popup.indexOfSelectedItem]
+        return match
     }
 
     private func handleFileMessage(_ body: Any) {

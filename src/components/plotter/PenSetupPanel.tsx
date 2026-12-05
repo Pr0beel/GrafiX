@@ -5,6 +5,7 @@ import Toggle from "../settings/controls/Toggle";
 import { automaticPenUpPosition, MAX_PEN_CLEARANCE_MM, MAX_PEN_PRESS_MM, MIN_PEN_CLEARANCE_MM, normalizePenJogStep, PEN_JOG_STEPS_MM, penGeometry } from "../../plotter/penLift";
 import { LADDER_COUNT, LADDER_DASH_MM, LADDER_GAP_MM, LADDER_STEPS_MM, ladderDepths, TEST_STROKE_WIDTH_MM } from "../../plotter/penSetup";
 import { MAX_PEN_PRESSURE_MM, pressureVariationMm } from "../../plotter/penTouch";
+import { Select } from "../../components/ui/Select";
 
 type Props = { workspace: any; execute: (action: () => Promise<unknown>) => Promise<void>; disabled: boolean };
 
@@ -78,9 +79,9 @@ export default function PenSetupPanel({ workspace, execute, disabled }: Props) {
           <div className="pen-ladder-start">
             <button disabled={unavailable} data-plotter-motion="" onClick={() => void execute(() => workspace.runPenLadder(ladderStep))}>Найти лесенкой</button>
             <label><span>шаг</span>
-              <select value={ladderStep} disabled={disabled} onChange={event => setLadderStep(Number(event.target.value))}>
+              <Select value={ladderStep} disabled={disabled} onChange={event => setLadderStep(Number(event.target.value))}>
                 {LADDER_STEPS_MM.map(value => <option key={value} value={value}>{value.toLocaleString("ru-RU")} мм</option>)}
-              </select>
+              </Select>
             </label>
           </div>
         </div>

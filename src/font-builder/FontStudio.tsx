@@ -25,6 +25,7 @@ import {
   type FontStroke,
   type PenSettings,
 } from "./penInput";
+import { Select } from "../components/ui/Select";
 
 const DRAFT_KEY = "openhand.font-studio.draft.v1";
 
@@ -470,7 +471,7 @@ export default function FontStudio({ onClose, deviceControls }: { onClose?: () =
             >
               <label>
                 <span>Начертание</span>
-                <select
+                <Select
                   value={variant}
                   onChange={(e) => {
                     setVariant(Number(e.target.value));
@@ -484,7 +485,7 @@ export default function FontStudio({ onClose, deviceControls }: { onClose?: () =
                       {i === 0 ? " · основное" : ""}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <div className="variant-actions">
                 <button
@@ -528,7 +529,7 @@ export default function FontStudio({ onClose, deviceControls }: { onClose?: () =
               </div>
               <label className="variant-position">
                 <span>Позиция в слове</span>
-                <select
+                <Select
                   value={currentForm.position || "any"}
                   onChange={(e) =>
                     updateForm({
@@ -541,7 +542,7 @@ export default function FontStudio({ onClose, deviceControls }: { onClose?: () =
                   <option value="initial">Начало</option>
                   <option value="medial">Середина</option>
                   <option value="final">Конец</option>
-                </select>
+                </Select>
               </label>
             </div>
             <FontCanvas

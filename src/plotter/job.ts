@@ -1,3 +1,4 @@
+import { createServoSurface, createSpreadSurface, DEFAULT_SPREAD_HEIGHT, normalizeSpreadHeight } from "./spreadHeight";
 import { DEFAULT_WRITING_CONFIG } from "../handwriting/defaults";
 import { coordinateFrameCommands } from "./coordinateFrame";
 import { HEADING_SCALES } from "../handwriting/headings";
@@ -9,7 +10,6 @@ import { DEFAULT_AUTOMATIC_PEN_LIFT_MM, MAX_PEN_JOG_MM, PEN_TEST_STEP_MM, automa
 import { endDirection, hoverPosition, penAxis, rollDistance, softTouchSeconds, usesSoftTouch, writingHeights } from "./penTouch";
 import { chooseForm, planConnectedForms, withoutLeadIn, formGlyph, letterPosition, trajectoryFingerprint, mergeTrajectoryReports, clearanceShift, type LetterForm, type JoinAnchor } from '../font-builder/letterForms';
 import { layoutFormula } from "./mathLayout";
-import { isPlacedBlock } from "../lib/manualLayout";
 import { NOTEBOOK_CELL_MM, isNotebookSpread, notebookColumn, notebookLinePitchPx, snapDownToRule, snapLineAdvance } from "../lib/notebookGrid";
 import {
   PLOTTER_ALIGN_MARKS,
@@ -50,6 +50,8 @@ export const DEFAULT_PLOTTER_CONFIG = {
   connectionType: "serial",
   networkHost: "",
   networkPort: 0,
+  serialPortPath: "",
+  spreadHeight: DEFAULT_SPREAD_HEIGHT,
   baudRate: 115200,
   dataBits: 8,
   stopBits: 1,
@@ -85,8 +87,50 @@ export const DEFAULT_PLOTTER_CONFIG = {
   zContact: null,
   cornerSlowdown: true,
   spreadPages: "both",
+  // Режимы мода: раздельные буквы, центральный разрыв (мм), свободный межстрочный шаг (мм; null — как в раскладке),
+  // отступ между абзацами (мм; null — «Интервал после абзаца» в процентах).
+  separateLetters: false,
+  centerGapMm: 0,
+  lineStepMm: null as number | null,
+  paragraphGapMm: null as number | null,
   ...DEFAULT_WRITING_CONFIG,
 };
+
+/** Самый маленький свободный шаг: при нуле все строки легли бы на одну базовую линию. */
+const MIN_FREE_LINE_STEP_MM = 0.1;
+
+/** Свободный межстрочный шаг в мм или null, если строки идут по шагу раскладки (по клетке). */
+export function freeLineStep(config: any): number | null {
+  const value = config?.lineStepMm;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.max(MIN_FREE_LINE_STEP_MM, value)
+    : null;
+}
+
+/**
+ * Запас под базовой линией, который layoutText оставляет последней строке (подвес букв и разброс «живого почерка»).
+ * Рамка блока в «Расставить» должна вмещать его, иначе последняя строка не будет записана.
+ */
+export function inkDescentReserve(fontSize: number, config: any): number {
+  const liveOn = Boolean(config?.trueHandwriting);
+  const liveLife = liveOn ? Math.max(0, Math.min(100, Number(config.lineLife ?? 0))) / 100 : 0;
+  return fontSize * 0.75 + (liveOn ? fontSize * 0.1 + liveLife * 1.5 : 0);
+}
+
+/** Зерно случайности блока: одинаковое при замере рамки и при записи, иначе строки переносятся по-разному. */
+export function blockSeed(config: any, block: any, fallbackIndex: number): number {
+  const order = Number(block?.order);
+  const originPage = Number(block?.originPage);
+  const index = Number.isFinite(order) && Number.isFinite(originPage) ? originPage * 31 + order : fallbackIndex;
+  return Number(config.seed) + index * 1009;
+}
+
+/** Свободное место после абзаца, мм: заданное в «Раскладке» или процент от шага строк. */
+export function paragraphGapFor(config: any, lineHeight: number): number {
+  const value = config?.paragraphGapMm;
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  return lineHeight * structureValue(config, "paragraphGap") / 100;
+}
 
 export function pageSettingsToMillimeters(
   settings,
@@ -106,6 +150,7 @@ export function pageSettingsToMillimeters(
       fontSize: settings.fontSize * PX_TO_MM,
       lineHeight: notebookLinePitchPx(settings.fontSize, settings.lineHeight) * PX_TO_MM,
       ruleStep: NOTEBOOK_CELL_MM,
+      spreadSide,
     };
   }
   const pageMargin = evenPage ? settings.marginLeftEven : settings.marginLeft;
@@ -420,6 +465,21 @@ export async function layoutText(
   page: any,
   config: any,
 ) {
+  // Свободный межстрочный шаг: ровно то значение, что задано (хоть 1 мм — строки ложатся друг на друга),
+  // привязка к линиям клетки отключается.
+  const freeStep = freeLineStep(config);
+  if (freeStep !== null) page = { ...page, lineHeight: freeStep, ruleStep: 0 };
+  const paragraphGap = paragraphGapFor(config, page.lineHeight);
+  // Раздельные буквы: никаких связок, выводных и хвостовых штрихов.
+  const separate = Boolean(config.separateLetters);
+  const gapWidth = Number(config.centerGapMm) > 0 ? Number(config.centerGapMm) : 0;
+  // Разворот тетради: каждая страница — своя колонка, поэтому разрыв по сгибу отодвигает края колонок от корешка.
+  if (gapWidth > 0 && page.spreadSide) {
+    // Разрыв добавляется к обычному свободному месту у корешка: половина ширины с каждой стороны сгиба.
+    page = page.spreadSide === "right"
+      ? { ...page, left: page.left + gapWidth / 2 }
+      : { ...page, right: page.right + gapWidth / 2 };
+  }
   const scale = page.fontSize / FONT_EM;
   const spaceWidth = page.fontSize * 0.46;
   // Each space varies with both of its words, so a repeated word is not
@@ -608,20 +668,33 @@ export async function layoutText(
   let previousLineBottom = page.top - formulaLineGap;
   const workWidth = Number(config.workAreaWidth);
   const workHeight = Number(config.workAreaHeight);
-  const maxX = Math.min(
+  // Запас справа и снизу под «живой почерк»: наклон, ширина букв и разброс строк выносят чернила за расчётный край.
+  const liveOn = Boolean(config.trueHandwriting);
+  const liveLife = liveOn ? Math.max(0, Math.min(100, Number(config.lineLife ?? 0))) / 100 : 0;
+  const liveSlantDeg = liveOn ? Math.min(35, Math.abs(Number(config.authorSlant) || 0) + liveLife * 1.6) : 0;
+  const liveWidthExtra = liveOn ? Math.max(0, Math.min(1.22, Number(config.authorWidth || 100) / 100) - 1) : 0;
+  const rightReserve = liveOn
+    ? Math.tan(liveSlantDeg * Math.PI / 180) * page.fontSize * 0.8 + page.fontSize * (0.08 + liveWidthExtra * 0.6) + liveLife * 2.6
+    : 0;
+  const pageMaxX = Math.min(
     page.pageWidth - Math.max(0, page.right),
     Number.isFinite(workWidth) && workWidth > 0 ? workWidth : Infinity,
   );
+  const maxX = Math.max(page.left + page.fontSize * 3, pageMaxX - rightReserve);
+  // Центральный разрыв: пустая полоса по середине листа, текст в неё не заходит (перо переезжает с поднятым пером).
+  const gapZone = gapWidth > 0 && !page.spreadSide && gapWidth < page.pageWidth * 0.9
+    ? { start: page.pageWidth / 2 - gapWidth / 2, end: page.pageWidth / 2 + gapWidth / 2 } : null;
   // A baseline can be inside the page while the actual handwriting extends
   // below it. Reserve space for descenders and handwriting variation before
   // deciding whether another line fits in the measured plotter area.
-  const inkDescent = page.fontSize * 0.75;
+  const inkDescent = inkDescentReserve(page.fontSize, config);
   const maxY = Math.min(
     page.pageHeight - page.bottom,
     Number.isFinite(workHeight) && workHeight > 0 ? workHeight : Infinity,
   ) - inkDescent;
   let clipped = false;
   let overflowText = "";
+  let tableShrunk = false;
   if (baseline > maxY) {
     return { strokes, missing: [...missing], clipped: true, overflowText: text,
       endBaseline: baseline, trajectoryReport: [] };
@@ -1200,6 +1273,19 @@ export async function layoutText(
           availableHeight / drawing.height,
           preferredScale,
         );
+        // Таблица не должна «сжиматься до помещения»: если она не влезает в остаток колонки, она целиком
+        // переносится на следующую страницу разворота (правую или следующий лист).
+        if (
+          drawing.kind === "table" &&
+          availableHeight / drawing.height < Math.min(availableWidth / drawing.width, preferredScale) * 0.985
+        ) {
+          tableShrunk = true;
+          if (strokes.length > 0) {
+            clipped = true;
+            preserveOverflow(tokenIndex);
+            break;
+          }
+        }
         if (!Number.isFinite(drawingScale) || drawingScale <= 0) {
           clipped = true;
           break;
@@ -1275,6 +1361,9 @@ export async function layoutText(
         x = drawingX + drawingWidth;
         lineTextOnly = false;
         baseline = onRule(top + drawingHeight);
+        // With a line step smaller than the letters (e.g. 1 mm) the next line
+        // would be written over the drawing's last row: keep one letter height clear.
+        lineFormulaDescent = Math.max(0, page.fontSize - page.lineHeight);
         markCalloutContent();
         continue;
       }
@@ -1328,7 +1417,7 @@ export async function layoutText(
             scaleForHeading(level), predictedForms.get(char), styles.has("italic"), styles.has("bold"),
             { before: visibleChars[index - 1]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "",
               after: visibleChars[index + 1]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "" }, plan[index],
-            liftedBefore(visibleChars, plan, index));
+            separate || liftedBefore(visibleChars, plan, index));
           if (config.trueHandwriting && TRAILING_MARKS.has(char))
             cursor = Math.max(cursor, previousRight + page.fontSize * scaleForHeading(level) * trailingGap(char));
           cursor = clearKern(previousClear, cursor, letter.clear);
@@ -1345,8 +1434,13 @@ export async function layoutText(
       };
       const measureToken = () => measureChars(tokenChars, visibleChars, wordKey);
       let tokenWidth = fittableWord ? measureToken() : widthForLine(token);
+      // Центральный разрыв: слово, попадающее в зону, начинается после неё.
+      const applyGap = () => {
+        if (gapZone && visibleChars.length && fittableWord && x < gapZone.end && x + tokenWidth > gapZone.start) x = gapZone.end;
+      };
+      applyGap();
       const mayFit = () => config.trueHandwriting && !config.noWrap && fittableWord && lineTextOnly &&
-        activeAlignment === "left" && !activeQuote && !activeCallout;
+        activeAlignment === "left" && !activeQuote && !activeCallout && !gapZone;
       const fitCandidate = () => mayFit() && fitHandwritingLine(
         strokes.length === lineStrokeStart && token.includes(PLOTTER_PARAGRAPH_MARKS.start)
           ? x + Math.min((maxX - page.left) * 0.4, page.fontSize * structureValue(config, "paragraphIndent") / 100) : lineLeft,
@@ -1373,6 +1467,7 @@ export async function layoutText(
           break;
         }
         tokenWidth = fittableWord ? measureToken() : widthForLine(token);
+        applyGap();
         fitWordOnLine = Boolean(fitCandidate());
       }
       if (!fittableWord) {
@@ -1399,7 +1494,7 @@ export async function layoutText(
           continue;
         }
         if (char === PLOTTER_PARAGRAPH_MARKS.end) {
-          pendingHeadingGap += page.lineHeight * structureValue(config, "paragraphGap") / 100;
+          pendingHeadingGap += paragraphGap;
           continue;
         }
         if (char === PLOTTER_CALLOUT_MARKS.start) {
@@ -1471,7 +1566,7 @@ export async function layoutText(
           activeTextStyles.has("italic"), activeTextStyles.has("bold"),
           { before: visibleChars[visibleIndex - 2]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "",
             after: visibleChars[visibleIndex]?.match(/^[\p{L}\p{N}]$/u)?.[0] || "" }, tokenPlan[visibleIndex - 1],
-          liftedBefore(visibleChars, tokenPlan, visibleIndex - 1));
+          separate || liftedBefore(visibleChars, tokenPlan, visibleIndex - 1));
         const { selected, form: selectedForm, glyph, advance, inkAdvance, clear } = prepared;
         // Punctuation is written after the letter's ink, not inside its
         // exit stroke: keep a small gap after a letter whose ink reaches
@@ -1543,7 +1638,7 @@ export async function layoutText(
                 page.fontSize * currentHeadingScale,
               ))
             : null;
-          const connectionChance = Math.max(
+          const connectionChance = separate ? 0 : Math.max(
             0,
             Math.min(100, Number(config.connectionStrength) || 0),
           );
@@ -1587,6 +1682,7 @@ export async function layoutText(
           }
           if (
             config.trueHandwriting &&
+            !separate &&
             charIndex === 0 &&
             !selectedForm?.style &&
             entryAnchor?.quality >= 0.35 &&
@@ -1629,6 +1725,7 @@ export async function layoutText(
       }
       if (
         config.trueHandwriting &&
+        !separate &&
         previousJoin &&
         !previousJoin.traced &&
         previousJoin.anchor.quality >= 0.35 &&
@@ -1645,8 +1742,12 @@ export async function layoutText(
         tail.pressure = 0.76;
         strokes.push(tail);
       }
+      // Случайные «помарки» — зачёркивание слова поверх текста — по умолчанию отключены
+      // и включаются только явным флагом autoStrikeThrough.
       if (
+        config.autoStrikeThrough === true &&
         config.trueHandwriting &&
+        !separate &&
         x > tokenStartX &&
         seededRandom(config.seed, `correction:${glyphOccurrence}:${token}`) *
           100 <
@@ -1685,20 +1786,7 @@ export async function layoutText(
   closeCallout();
   closeQuote();
 
-  return { strokes, missing: [...missing], clipped, overflowText, endBaseline: baseline, trajectoryReport: [...repetition.values()].map(r => ({ character: r.character, count: r.count, distinct: r.shapes.size, shapes: [...r.shapes] })).sort((a, b) => b.count / b.distinct - a.count / a.distinct) };
-}
-
-function textGapAfter(text: string, page: any, config: any) {
-  const trimmed = String(text || "").replace(/\s+$/u, "");
-  const last = trimmed.slice(-1);
-  if (last === PLOTTER_PARAGRAPH_MARKS.end)
-    return page.lineHeight * structureValue(config, "paragraphGap") / 100;
-  if (last === PLOTTER_HEADING_MARKS.h1End) return page.lineHeight * 0.18;
-  if (last === PLOTTER_HEADING_MARKS.h2End) return page.lineHeight * 0.1;
-  if (([PLOTTER_HEADING_MARKS.h3End, PLOTTER_HEADING_MARKS.h4End,
-    PLOTTER_HEADING_MARKS.h5End, PLOTTER_HEADING_MARKS.h6End] as string[]).includes(last))
-    return page.lineHeight * 0.05;
-  return 0;
+  return { strokes, missing: [...missing], clipped, overflowText, tableShrunk, endBaseline: baseline, trajectoryReport: [...repetition.values()].map(r => ({ character: r.character, count: r.count, distinct: r.shapes.size, shapes: [...r.shapes] })).sort((a, b) => b.count / b.distinct - a.count / a.distinct) };
 }
 
 export async function layoutBlocks(
@@ -1711,33 +1799,29 @@ export async function layoutBlocks(
   const missing = new Set<string>();
   const clippedItems = [];
   const reports = [];
-  // Frames in preview pixels, relative to the page's text area: the block
-  // editor draws them over the very handwriting that was laid out here.
-  const frames: Record<string, { x: number; y: number; width: number; height: number }> = {};
   let clipped = false;
-  const areaWidth = Math.max(8, page.pageWidth - page.left - page.right);
-  // Blocks that nobody placed follow each other like ordinary lines of text.
-  let flowBaseline = page.top + page.fontSize;
+  // Блоки без своей рамки (пока «Расставить» ещё измеряет) идут друг под другом, а не стопкой поверх друг друга.
+  const lineStep = freeLineStep(config) ?? page.lineHeight;
+  let flowTop = page.top;
 
   for (const [index, block] of blocks.entries()) {
-    const placed = isPlacedBlock(block);
-    const layout = placed
-      ? block.layout
-      : {
-          x: 0,
-          y: (flowBaseline - page.fontSize - page.top) / PX_TO_MM,
-          width: areaWidth / PX_TO_MM,
-          height: page.lineHeight / PX_TO_MM,
-          rotation: 0,
-          align: "left",
-          noWrap: false,
-        };
+    const layout = block.layout || {
+      x: 0,
+      y: (flowTop - page.top) / PX_TO_MM,
+      width: (page.pageWidth - page.left - page.right) / PX_TO_MM,
+      height: Math.max(page.lineHeight, page.pageHeight - (page.bottom || 0) - flowTop) / PX_TO_MM,
+      rotation: 0,
+      align: "left",
+      noWrap: false,
+    };
     const left = page.left + Number(layout.x || 0) * PX_TO_MM;
     const top = page.top + Number(layout.y || 0) * PX_TO_MM;
     const width = Math.max(8, Number(layout.width || 240) * PX_TO_MM);
+    // fitHeight — запас под подвес последней строки у измеренной рамки: видимая рамка может быть ниже.
     const height = Math.max(
       page.lineHeight,
       Number(layout.height || 40) * PX_TO_MM,
+      Number(layout.fitHeight || 0) * PX_TO_MM,
     );
     const alignment = ["left", "center", "right"].includes(layout.align)
       ? layout.align
@@ -1755,20 +1839,22 @@ export async function layoutBlocks(
       right: layout.noWrap
         ? -page.pageWidth * 3
         : page.pageWidth - left - width,
-      // A handwriting font may need more lines than the frame was drawn for:
-      // the text grows downwards instead of silently losing its end.
-      bottom: page.bottom,
+      bottom: Math.max(0, page.pageHeight - top - height),
     };
     const result = await layoutText(markedText, font, blockPage, {
       ...config,
-      seed: Number(config.seed) + index * 1009,
+      seed: blockSeed(config, block, index),
       evolutionPageTop: page.top,
       evolutionPageBottom: page.pageHeight - (page.bottom || 0),
       noWrap: layout.noWrap,
-      fillBlockDrawing: block.kind === "svg" && placed,
+      fillBlockDrawing: block.kind === "svg" && Boolean(block.layout),
     });
     result.missing.forEach((char) => missing.add(char));
     reports.push(...result.trajectoryReport);
+    if (!block.layout) {
+      const lastBaseline = Number.isFinite(result.endBaseline) ? result.endBaseline : top + page.fontSize;
+      flowTop = Math.max(flowTop, lastBaseline + lineStep - page.fontSize);
+    }
 
     const angle = (Number(layout.rotation || 0) * Math.PI) / 180;
     const cosine = Math.cos(angle);
@@ -1799,7 +1885,9 @@ export async function layoutBlocks(
       points.some(
         (point) =>
           point.x < left - tolerance ||
-          point.x > left + width + tolerance,
+          point.x > left + width + tolerance ||
+          point.y < top - tolerance ||
+          point.y > top + height + tolerance,
       );
     if (result.clipped || outsidePage || outsideBlock) {
       clipped = true;
@@ -1816,26 +1904,9 @@ export async function layoutBlocks(
         ),
       ),
     );
-
-    // Line boxes like on screen: down to where the next line would start, so
-    // frames of consecutive blocks touch instead of overlapping by descenders.
-    const lineBoxBottom = Math.max(top + page.fontSize, Number(result.endBaseline) || 0) +
-      Math.max(0, page.lineHeight - page.fontSize);
-    const frameHeight = placed ? height : lineBoxBottom - top;
-    if (block.id)
-      frames[block.id] = {
-        x: (left - page.left) / PX_TO_MM,
-        y: (top - page.top) / PX_TO_MM,
-        width: width / PX_TO_MM,
-        height: Math.max(24, frameHeight / PX_TO_MM),
-      };
-    if (!placed) {
-      const lastBaseline = Math.max(top + page.fontSize, Number(result.endBaseline) || 0);
-      flowBaseline = lastBaseline + page.lineHeight + textGapAfter(block.text, page, config);
-    }
   }
 
-  return { strokes, missing: [...missing], clipped, clippedItems, frames, trajectoryReport: mergeTrajectoryReports(reports) };
+  return { strokes, missing: [...missing], clipped, clippedItems, trajectoryReport: mergeTrajectoryReports(reports) };
 }
 
 function number(value, digits = 3) {
@@ -1990,6 +2061,18 @@ export function ebbServoCommands(config) {
   if (config.profile !== "ebb") return [];
   const position = (value) => Math.max(1, Math.min(65535, Math.round(Number(value) || 1)));
   return [`SC,4,${position(config.penUp)}`, `SC,5,${position(config.penDown)}`];
+}
+
+// Перо шагового типа в заданной координате Z/E (карта высот разворота).
+// Сервопривод в заданном положении (GRBL M3 / Marlin M280): прижим по карте разворота.
+function penServoCommand(config, value: number) {
+  return config.profile === "marlin" ? `M280P0S${Math.round(value)}` : `M3S${Math.round(value)}`;
+}
+
+function penZCommand(config, position: number) {
+  if (config.profile === "marlin")
+    return `G1G90${config.penMode === "estepper" ? "E" : "Z"}${number(position)}F${config.zSpeed}`;
+  return `G1G90G94Z${number(position)}F${automaticPenSpeed(config)}`;
 }
 
 // The ball needs a moment of slow travel to start rolling: at full speed the
@@ -2278,6 +2361,18 @@ export function joinPenPaths(strokes: PlotStroke[]): PenPath[] {
   return paths;
 }
 
+/**
+ * Режим «раздельные буквы»: каждый штрих — отдельный путь (подъём пера, холостой переезд, опускание),
+ * без склейки с пробегом по уже нарисованному, так что между соседними буквами соединительных штрихов не бывает.
+ */
+export function separatePenPaths(strokes: PlotStroke[]): PenPath[] {
+  return strokes.flatMap((stroke, index) =>
+    stroke.length < 2
+      ? []
+      : [{ points: [...stroke], pressure: stroke.pressure, feedRate: stroke.feedRate, pieces: [{ index, from: 0, to: stroke.length - 1 }] }],
+  );
+}
+
 export function compilePlotJob(strokes, config) {
   // EBB jobs are emitted as relative step deltas. After a controller reset we
   // cannot safely infer the physical origin, so resuming in the middle of such
@@ -2302,6 +2397,33 @@ export function compilePlotJob(strokes, config) {
     if (config.profile !== "ebb" && delay > 0)
       commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
   };
+  // Карта высот открытой тетради: у каждой точки листа своя высота бумаги.
+  const baseUpSign = Math.sign(automaticPenUpPosition(config) - config.zDown) || (config.zUpDirection === 1 ? 1 : -1);
+  const surface = createSpreadSurface(
+    config,
+    (point) => transformPointForMachine(point, config),
+    baseUpSign,
+    Math.abs(automaticPenUpPosition(config) - config.zDown),
+  );
+  const servo = createServoSurface(config, (point) => transformPointForMachine(point, config));
+  const addPenServo = (up: boolean, value: number) => {
+    commands.push(penServoCommand(config, value));
+    const delay = penDelay(up, config);
+    if (delay > 0)
+      commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
+  };
+  const servoStep = servo ? Math.max(1, Math.abs(Number(config.penUp) - Number(config.penDown)) * 0.03) : 0;
+  const surfaceOffset = (point: PlotPoint) => (surface ? surface.offsetAt(point) : 0);
+  const addPenZ = (up: boolean, position: number) => {
+    commands.push(penZCommand(config, position));
+    const delay = penDelay(up, config);
+    if (delay > 0)
+      commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
+  };
+  const liftSafely = () => {
+    if (surface) addPenZ(true, surface.safeZ());
+    else addPen(true);
+  };
   let current = { x: 0, y: 0 };
   const residue = { x: 0, y: 0 };
   let distance = 0;
@@ -2313,7 +2435,7 @@ export function compilePlotJob(strokes, config) {
 
   if (config.profile !== "ebb") commands.push(...coordinateFrameCommands(config));
   else commands.push(...ebbServoCommands(config));
-  addPen(true);
+  liftSafely();
   penChanges += 1;
 
   const startCommands = parseCustomGcode(config.customStartGcode);
@@ -2322,11 +2444,11 @@ export function compilePlotJob(strokes, config) {
     // User macros must not leak units, relative mode or a lowered pen into
     // the generated document trajectory.
     commands.push(...coordinateFrameCommands(config));
-    addPen(true);
+    liftSafely();
     penChanges += 1;
     penLifts += 1;
   }
-  const penPaths = joinPenPaths(machineStrokes);
+  const penPaths = config.separateLetters ? separatePenPaths(machineStrokes) : joinPenPaths(machineStrokes);
   const softTouch = usesSoftTouch(config);
   const axis = penAxis(config);
   const hover = softTouch ? hoverPosition(config) : 0;
@@ -2348,9 +2470,10 @@ export function compilePlotJob(strokes, config) {
     return origin;
   };
   let softTouchTime = 0;
-  for (const path of penPaths) {
+  for (const [pathIndex, path] of penPaths.entries()) {
     if (path.points.length < 2) continue;
     if (config.penLeadIn !== false) insertLeadInPoint(path);
+    const followingStart = penPaths[pathIndex + 1]?.points[0] ?? (config.returnToOrigin ? { x: 0, y: 0 } : null);
     const stroke = path.points;
     const baseFeed = Number.isFinite(path.feedRate) && path.feedRate! > 0 ? path.feedRate! : Number(config.feedRate);
     const feeds = drawingFeeds(stroke, baseFeed, config);
@@ -2371,10 +2494,13 @@ export function compilePlotJob(strokes, config) {
         `G1X${number(approach.x)}Y${number(approach.y)}F${config.jogSpeed}`,
       );
     current = approach;
-    const heights = softTouch ? writingHeights(stroke, config, pageUp, path.pressure) : null;
+    const heights = softTouch
+      ? writingHeights(stroke, config, pageUp, path.pressure).map((z, index) =>
+          surface ? Number((z + surfaceOffset(stroke[index]!)).toFixed(2)) : z)
+      : surface ? stroke.map((point) => Number(surface.downZ(point).toFixed(2))) : null;
     if (softTouch) {
       const rampFeed = Math.round(Math.max(Math.min(baseFeed, MIN_DRAW_FEED), baseFeed * LEAD_IN_FEED));
-      commands.push(`G1${axis}${number(hover)}F${penSpeed}`);
+      commands.push(`G1${axis}${number(hover + surfaceOffset(approach))}F${penSpeed}`);
       const rampLength = Math.hypot(start.x - approach.x, start.y - approach.y);
       commands.push(rampLength > 0.01
         ? `G1X${number(start.x)}Y${number(start.y)}${axis}${number(heights![0]!)}F${rampFeed}`
@@ -2382,10 +2508,13 @@ export function compilePlotJob(strokes, config) {
       distance += rampLength;
       softTouchTime += softTouchSeconds(config, rampLength, rampFeed);
       current = start;
-    } else addPen(false);
+    } else if (surface) addPenZ(false, Number(surface.downZ(start).toFixed(2)));
+    else if (servo) addPenServo(false, servo.downValue(start));
+    else addPen(false);
     const drawStart = commands.length;
     penChanges += 1;
     let height = heights?.[0];
+    let servoValue = servo ? servo.downValue(start) : 0;
     for (let k = 1; k < stroke.length; k++) {
       const point = stroke[k]!;
       const drawn = Math.hypot(point.x - current.x, point.y - current.y);
@@ -2401,6 +2530,14 @@ export function compilePlotJob(strokes, config) {
         const next = heights?.[k];
         const lift = next !== undefined && next !== height ? `${axis}${number(next)}` : "";
         if (next !== undefined) height = next;
+        if (servo) {
+          // Прижим плавно следует за высотой бумаги: команда привода только при заметном изменении.
+          const value = servo.downValue(point);
+          if (Math.abs(value - servoValue) >= servoStep) {
+            commands.push(penServoCommand(config, value));
+            servoValue = value;
+          }
+        }
         commands.push(
           `G1X${number(point.x)}Y${number(point.y)}${lift}F${feedRate}`,
         );
@@ -2416,15 +2553,17 @@ export function compilePlotJob(strokes, config) {
       const rampFeed = Math.round(Math.max(Math.min(baseFeed, MIN_DRAW_FEED), baseFeed * LEAD_IN_FEED * 1.6));
       const rampLength = Math.hypot(exit.x - end.x, exit.y - end.y);
       commands.push(rampLength > 0.01
-        ? `G1X${number(exit.x)}Y${number(exit.y)}${axis}${number(hover)}F${rampFeed}`
-        : `G1${axis}${number(hover)}F${Math.min(penSpeed, rampFeed)}`);
+        ? `G1X${number(exit.x)}Y${number(exit.y)}${axis}${number(hover + surfaceOffset(exit))}F${rampFeed}`
+        : `G1${axis}${number(hover + surfaceOffset(exit))}F${Math.min(penSpeed, rampFeed)}`);
       distance += rampLength;
       softTouchTime += softTouchSeconds(config, rampLength, rampFeed);
       current = exit;
-      commands.push(penCommand(true, config));
+      commands.push(surface ? penZCommand(config, surface.travelZ(exit, followingStart)) : penCommand(true, config));
       const delay = penDelay(true, config);
       if (delay > 0) commands.push(`G4P${number(config.profile === "marlin" ? delay * 1000 : delay)}`);
-    } else addPen(true);
+    } else if (surface) addPenZ(true, surface.travelZ(stroke.at(-1)!, followingStart));
+    else if (servo) addPenServo(true, servo.travelValue(stroke.at(-1)!, followingStart));
+    else addPen(true);
     penChanges += 1;
     penLifts += 1;
   }
@@ -2443,7 +2582,7 @@ export function compilePlotJob(strokes, config) {
   commands.push(...endCommands);
   if (endCommands.length && config.profile !== "ebb") {
     commands.push(...coordinateFrameCommands(config));
-    addPen(true);
+    liftSafely();
     penChanges += 1;
     penLifts += 1;
   }
@@ -2564,6 +2703,17 @@ export function createPageJogCommands(dx, dy, config) {
 
 export function createPenCommand(up, config) {
   return [...coordinateFrameCommands(config), ...ebbServoCommands(config), penCommand(up, config)];
+}
+
+/** Безопасный подъём пера над самой высокой точкой разворота перед ручным переездом по листу. */
+export function createSpreadLiftCommands(config) {
+  if (!["stepper", "estepper"].includes(config.penMode) || config.profile === "ebb") return createPenCommand(true, config);
+  const map = normalizeSpreadHeight(config.spreadHeight);
+  const upSign = Math.sign(automaticPenUpPosition(config) - config.zDown) || (config.zUpDirection === 1 ? 1 : -1);
+  const base = Math.abs(automaticPenUpPosition(config) - config.zDown);
+  const highest = Math.max(0, ...map.heights);
+  const position = Number((config.zDown + upSign * (highest + base + map.highMargin)).toFixed(3));
+  return [...coordinateFrameCommands(config), penZCommand(config, position)];
 }
 
 export function createPenReferenceCommands(config, position: "up" | "down" = "up") {

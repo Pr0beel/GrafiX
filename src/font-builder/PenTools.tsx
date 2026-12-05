@@ -1,5 +1,6 @@
 import LiquidRange from "../components/controls/LiquidRange";
 import type { PenSettings } from "./penInput";
+import { Select } from "../components/ui/Select";
 
 export default function PenTools({
   settings,
@@ -45,7 +46,7 @@ export default function PenTools({
       </div>
       <label className="font-pen-input">
         <span>Ввод</span>
-        <select
+        <Select
           aria-label="Режим ввода"
           value={settings.inputMode}
           onChange={(event) =>
@@ -58,7 +59,7 @@ export default function PenTools({
           <option value="auto">Авто</option>
           <option value="pen">Только перо</option>
           <option value="all">Перо и палец</option>
-        </select>
+        </Select>
       </label>
       <details className="font-pen-options">
         <summary>Настройки</summary>

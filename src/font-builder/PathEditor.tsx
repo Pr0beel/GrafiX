@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { LetterForm, JoinAnchor } from "./letterForms";
+import { Select } from "../components/ui/Select";
 
 export default function PathEditor({
   form,
@@ -23,7 +24,7 @@ export default function PathEditor({
   const anchorSelect = (kind: "entry" | "exit", label: string) => (
     <label>
       {label}
-      <select
+      <Select
         value={anchorValue(form[kind])}
         onChange={(e) => {
           const [stroke, end] = e.target.value.split(":");
@@ -43,7 +44,7 @@ export default function PathEditor({
             </option>
           )),
         )}
-      </select>
+      </Select>
     </label>
   );
   return (

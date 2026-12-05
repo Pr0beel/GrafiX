@@ -1,3 +1,4 @@
+import { normalizeSpreadHeight } from "./spreadHeight";
 import { DEFAULT_PLOTTER_CONFIG } from "./job";
 import { MAX_AUTOMATIC_PEN_LIFT_MM, MAX_REQUESTED_PEN_SPEED_MM_MIN, normalizePenJogStep } from "./penLift";
 import { MAX_PEN_PRESSURE_MM } from "./penTouch";
@@ -178,6 +179,11 @@ export function normalizePlotterConfig(incoming: Record<string, any> = {}) {
       typeof incoming.networkHost === "string"
         ? incoming.networkHost.trim().slice(0, 253)
         : DEFAULT_PLOTTER_CONFIG.networkHost,
+    spreadHeight: normalizeSpreadHeight(incoming.spreadHeight),
+    serialPortPath:
+      typeof incoming.serialPortPath === "string"
+        ? incoming.serialPortPath.trim().slice(0, 96)
+        : DEFAULT_PLOTTER_CONFIG.serialPortPath,
     networkPort: clamp(
       incoming.networkPort,
       1,

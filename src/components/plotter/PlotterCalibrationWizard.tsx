@@ -8,6 +8,7 @@ import {
   createCalibrationState,
   currentCalibrationStep,
 } from "../../plotter/calibrationModel";
+import { Select } from "../../components/ui/Select";
 
 const STEP_TEXT = {
   connect:
@@ -255,9 +256,9 @@ export default function PlotterCalibrationWizard({ workspace }) {
               {(axisStep || step.kind === "origin") && (
                 <label className="field">
                   <span>Шаг перемещения, мм</span>
-                  <select disabled={running} value={workspace.config.calibrationStep} onChange={(event) => adjust("calibrationStep", Number(event.target.value))}>
+                  <Select disabled={running} value={workspace.config.calibrationStep} onChange={(event) => adjust("calibrationStep", Number(event.target.value))}>
                     {[...new Set([0.1, 0.5, 1, 2, 5, workspace.config.calibrationStep])].sort((a, b) => a - b).map((value) => <option key={value} value={value}>{value}</option>)}
-                  </select>
+                  </Select>
                 </label>
               )}
               {step.kind === "connect" &&

@@ -13,6 +13,7 @@ private let serialShim = #"""
   window.addEventListener("openhand:menu-state", event => window.webkit.messageHandlers.menuBridge.postMessage(event.detail));
   window.addEventListener("openhand:menu-appearance", event => window.webkit.messageHandlers.menuBridge.postMessage({ appearance: event.detail }));
   window.addEventListener("openhand:print", () => window.webkit.messageHandlers.menuBridge.postMessage({ print: true }));
+  window.addEventListener("openhand:native-command", event => window.webkit.messageHandlers.menuBridge.postMessage({ command: String(event.detail || "") }));
   window.addEventListener("openhand:theme", (event) => {
     window.webkit.messageHandlers.themeBridge.postMessage({ dark: Boolean(event.detail?.dark), system: Boolean(event.detail?.system) });
   });
@@ -228,8 +229,9 @@ private let serialShim = #"""
     const network = options.openhandNetwork;
     return network
       ? new NativeSerialPort({ network: true, host: network.host, port: network.port })
-      : new NativeSerialPort(await bridge.call("requestPort"));
+      : new NativeSerialPort(await bridge.call("requestPort", options.openhandPort ? { path: options.openhandPort } : {}));
   };
+  Object.defineProperty(window, "__openhandListPorts", { value: () => bridge.call("listPorts") });
   serial.getPorts = async () => [];
 
   Object.defineProperty(window, "__openhandNativeStopStarted", { value: ({ token }) => {
@@ -281,7 +283,7 @@ private let serialShim = #"""
     if (!activePort?._opened) return Promise.reject(new Error("Порт не открыт."));
     return bridge.call("write", { connectionId: activePort._connectionId, data: bytesToBase64(new Uint8Array([0x3f])) });
   } });
-  Object.defineProperty(window, "__openhandBridgeVersion", { value: 8 });
+  Object.defineProperty(window, "__openhandBridgeVersion", { value: 9 });
   Object.defineProperty(window, "__openhandNativePlatform", {
     value: "macos",
     configurable: false,
@@ -403,6 +405,10 @@ struct OpenHandWebView: NSViewRepresentable {
         @objc func windowReady(_ notification: Notification) {
             guard let window = webView?.window, notification.object as? NSWindow === window else { return }
             attachCloseGuard(to: window)
+            // Системная полоса сливается с шапкой приложения: без второго заголовка «OpenHand».
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor(red: 23 / 255, green: 24 / 255, blue: 27 / 255, alpha: 1)
         }
 
         func attachCloseGuard(to window: NSWindow) { closeGuard.install(on: window) }

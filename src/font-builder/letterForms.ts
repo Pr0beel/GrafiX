@@ -136,6 +136,14 @@ export function chooseForm(
   if (!eligible.length) return 0;
   let hash = Math.imul((Number(seed) || 0) ^ occurrence, 0x45d9f3b);
   hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  // Смешивание шрифтов: начертания чужих GFont помечены `mixShare` (доля замены); выбор «свой/чужой» — отдельным броском.
+  const foreign = eligible.filter(({ form }) => (form as any).mixShare !== undefined);
+  if (foreign.length) {
+    const own = eligible.filter(({ form }) => (form as any).mixShare === undefined);
+    const share = Number((foreign[0]!.form as any).mixShare) || 0;
+    const roll = ((Math.imul(hash ^ (hash >>> 11), 0x2c1b3c6d) >>> 0) % 1000) / 1000;
+    eligible = !own.length || roll < share ? foreign : own;
+  }
   const style = forms[0]?.style;
   const consistent = style ? eligible.filter(item => item.form.style === style) : [];
   if (consistent.length && ((hash >>> 0) % 100) < Math.max(0, Math.min(100, coherence)))

@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import Icon from "../Icon";
 
 export interface MenuItem {
@@ -29,11 +30,37 @@ export default function MenuButton({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
+  const [popupStyle, setPopupStyle] = useState<CSSProperties | null>(null);
+  // Меню рисуется поверх всего окна (fixed + portal): панели с overflow его не обрезают.
+  useLayoutEffect(() => {
+    if (!open) { setPopupStyle(null); return undefined; }
+    const place = () => {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const margin = 8;
+      const below = window.innerHeight - box.bottom - margin;
+      const up = below < 220 && box.top > below;
+      const style: CSSProperties = {
+        right: "auto",
+        maxHeight: Math.max(160, (up ? box.top : below) - 4),
+        ...(up ? { bottom: window.innerHeight - box.top + 4, top: "auto" } : { top: box.bottom + 4, bottom: "auto" }),
+      };
+      if (align === "end") { style.left = "auto"; style.right = Math.max(margin, window.innerWidth - box.right); }
+      else style.left = Math.max(margin, Math.min(box.left, window.innerWidth - 240));
+      setPopupStyle(style);
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open, align]);
   useEffect(() => {
     if (!open) return undefined;
     const closeOutside = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popupRef.current?.contains(target)) setOpen(false);
     };
     // Escape keeps propagating: it is also the plotter's emergency stop key.
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -63,8 +90,8 @@ export default function MenuButton({
         {!iconOnly && <span>{label}</span>}
         {!iconOnly && <Icon name="chevron-down" className="oh-menu-caret" />}
       </button>
-      {open && (
-        <div className={`oh-menu-popup align-${align}`} role="menu" id={menuId}>
+      {open && popupStyle && createPortal(
+        <div className={`oh-menu-popup is-floating align-${align}`} role="menu" id={menuId} ref={popupRef} style={popupStyle}>
           {items.map((item) => (
             <button
               key={item.label}
@@ -81,7 +108,8 @@ export default function MenuButton({
               {item.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -7,6 +7,20 @@ import EmergencyStopNotice from "../components/plotter/EmergencyStopNotice";
 const App = lazy(() => import("../App"));
 const FontStudio = lazy(() => import("../font-builder/FontStudio"));
 const GCodeViewer = lazy(() => import("../gcode/GCodeViewer"));
+function ViewLoading({ label }: { label: string }) {
+  return (
+    <div className="view-loading" role="status">
+      <AuxiliaryPlotterControls />
+      <div className="view-loading-card">
+        <img src={`${import.meta.env.BASE_URL}app-icon.png`} alt="" width={56} height={56} draggable={false} />
+        <strong>GrafiX</strong>
+        <span className="view-loading-spinner" aria-hidden="true" />
+        <span>{label}</span>
+      </div>
+    </div>
+  );
+}
+
 export type ApplicationView = "document" | "font" | "gcode";
 
 export default function ApplicationViews({ initialView = "document" }: { initialView?: ApplicationView }) {
@@ -61,13 +75,13 @@ export default function ApplicationViews({ initialView = "document" }: { initial
   return <>
     {/* Keep document, pen reference and job preparation alive across auxiliary views. */}
     <div hidden={activeView !== "document"} className="document-view-shell">
-      {(documentVisited || activeView === "document") && <Suspense fallback={<div className="view-loading"><AuxiliaryPlotterControls />Загрузка GrafiX…</div>}>
+      {(documentVisited || activeView === "document") && <Suspense fallback={<ViewLoading label="Загрузка GrafiX…" />}>
         <App active={activeView === "document"} />
       </Suspense>}
     </div>
     {activeView !== "document" && <div className="auxiliary-view-shell">
       <EmergencyStopNotice workspace={plotter} />
-      <Suspense fallback={<div className="view-loading"><AuxiliaryPlotterControls />Загрузка редактора…</div>}>
+      <Suspense fallback={<ViewLoading label="Загрузка редактора…" />}>
         {activeView === "font" ? <FontStudio onClose={returnToDocument} deviceControls={<AuxiliaryPlotterControls />} />
           : <GCodeViewer payload={filePayload} onClose={returnToDocument} backLabel={locked ? "← К заданию" : "← Вернуться"}
               deviceControls={<AuxiliaryPlotterControls />} />}

@@ -1,7 +1,7 @@
 import { useState } from "react";
-export default function usePanelWidth(key: string) {
+export default function usePanelWidth(key: string, fallback = 320, min = 260, max = 600) {
   const [width, setWidth] = useState(() => {
-    try { const value = Number(localStorage.getItem(key)); return value >= 260 && value <= 600 ? value : 320; } catch { return 320; }
+    try { const value = Number(localStorage.getItem(key)); return value >= min && value <= max ? value : fallback; } catch { return fallback; }
   });
   return [width, (value: number) => {
     setWidth(value);
